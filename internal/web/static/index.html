@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attention-as-Trust Studio · 去中心化善意与信任网络实验台</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">AT</div>
+      <div>
+        <h1>Attention-as-Trust Studio</h1>
+        <p class="subtitle">Sovereign P2P Mesh · Subjective Trust · Dual-Cap Quota · ML-KEM-768 · 零外部依赖</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div id="health-pill" class="pill pill-neutral">Connecting…</div>
+      <button id="theme-toggle" class="btn btn-ghost" type="button" title="Toggle Dark/Light Theme">☀ Light</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="scenarios" role="tab" aria-selected="true">
+      <span class="tab-idx">01</span> Section 17 Scenarios <span class="zh">8 场景实验台</span>
+    </button>
+    <button class="tab" data-tab="mesh" role="tab" aria-selected="false">
+      <span class="tab-idx">02</span> Live P2P Mesh <span class="zh">实时多节点网格</span>
+    </button>
+    <button class="tab" data-tab="crypto" role="tab" aria-selected="false">
+      <span class="tab-idx">03</span> Crypto &amp; Privacy Lab <span class="zh">密码学与隐私</span>
+    </button>
+    <button class="tab" data-tab="hypotheses" role="tab" aria-selected="false">
+      <span class="tab-idx">04</span> Open Hypotheses <span class="zh">待验证与诚实边界</span>
+    </button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: SECTION 17 SCENARIOS -->
+    <section id="tab-scenarios" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h2>Section 17 Live Verification Scenarios · 第十七节 8 场景实测</h2>
+          <p class="muted">Every scenario boots real sovereign HTTP P2P nodes, executes Ed25519 handshakes, and verifies both the positive expectation and the anti-pattern that must NOT occur.</p>
+        </div>
+        <div class="header-controls">
+          <div id="scenarios-summary" class="pill pill-neutral">0 / 8 Run</div>
+          <button id="btn-run-all" class="btn btn-primary" type="button">▶ Run All 8 Scenarios · 一键运行全部</button>
+        </div>
+      </div>
+
+      <div id="scenarios-grid" class="scenarios-grid"></div>
+
+      <div id="scenario-detail" class="card detail-drawer hidden">
+        <div class="card-header">
+          <div>
+            <h3 id="sd-title">Scenario Detail</h3>
+            <p id="sd-summary" class="muted"></p>
+          </div>
+          <button id="sd-close" class="btn btn-ghost btn-sm" type="button">✕ Close</button>
+        </div>
+        <div class="expect-row">
+          <div class="callout callout-ok">
+            <span class="callout-label">Expected Outcome · 期望看到</span>
+            <p id="sd-expected"></p>
+          </div>
+          <div class="callout callout-warn">
+            <span class="callout-label">Anti-Pattern Checked · 必须避免的反例</span>
+            <p id="sd-antipattern"></p>
+          </div>
+        </div>
+        <div id="sd-evidence" class="evidence-list"></div>
+        <h4>Execution Trace · 实时步骤追踪</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Detail</th>
+                <th>Quota / Screen</th>
+                <th>Observed Result</th>
+              </tr>
+            </thead>
+            <tbody id="sd-steps"></tbody>
+          </table>
+        </div>
+        <details class="snapshot-details">
+          <summary>Inspect Node Snapshots (JSON) · 节点本地状态快照</summary>
+          <pre id="sd-snapshots" class="code-block"></pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE P2P MESH PLAYGROUND -->
+    <section id="tab-mesh" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Live 5-Node Sovereign P2P Mesh · 实时多节点网格</h2>
+          <p class="muted">Click any node in the graph to inspect <strong>THAT node's subjective local trust view</strong> — proving there is no global trust score. All messages, challenges, and quotas run over live local HTTP P2P.</p>
+        </div>
+        <div class="header-controls">
+          <button id="btn-mesh-refresh" class="btn btn-ghost" type="button">↻ Refresh</button>
+          <button id="btn-mesh-reset" class="btn btn-danger-outline" type="button">⟲ Reset Mesh · 重置网格</button>
+        </div>
+      </div>
+
+      <div class="mesh-layout">
+        <!-- Left: Interactive SVG Graph + Selected Node Inspector -->
+        <div class="mesh-left">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Subjective Trust Topology · 主观信任拓扑</h3>
+                <p class="muted small">Perspective: <strong id="mesh-perspective-label">—</strong> (edges shown are ONLY what this node trusts locally)</p>
+              </div>
+              <div class="legend">
+                <span class="legend-item"><i class="dot dot-high"></i>Trust ≥ 0.7</span>
+                <span class="legend-item"><i class="dot dot-mid"></i>0.1–0.69</span>
+                <span class="legend-item"><i class="dot dot-zero"></i>0.0 Unknown</span>
+                <span class="legend-item"><i class="dot dot-revoked"></i>Revoked</span>
+              </div>
+            </div>
+            <div class="svg-wrap">
+              <svg id="mesh-svg" viewBox="0 0 640 340" role="img" aria-label="Interactive P2P Mesh Graph"></svg>
+            </div>
+          </div>
+
+          <div class="card" id="node-inspector">
+            <div class="card-header">
+              <div>
+                <h3 id="ni-name">Select a Node</h3>
+                <p id="ni-role" class="muted small"></p>
+              </div>
+              <div class="header-controls">
+                <span id="ni-status" class="pill pill-ok">Online</span>
+                <button id="btn-shutdown-node" class="btn btn-danger-outline btn-sm" type="button">⏻ Shutdown Node · 离线模拟</button>
+              </div>
+            </div>
+
+            <div class="kv-grid" id="ni-meta"></div>
+
+            <div class="quota-box">
+              <h4>Daily Dual-Cap Propagation Quota · 每日双上限配额 (§13)</h4>
+              <div class="bar-group">
+                <div class="bar-label">
+                  <span>Messages · 条数</span>
+                  <span id="q-msg-text" class="mono">0 / 12</span>
+                </div>
+                <div class="progress-track">
+                  <div id="q-msg-bar" class="progress-fill"></div>
+                  <div id="q-msg-reserve" class="reserve-marker" title="Correction Reserve"></div>
+                </div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-label">
+                  <span>Bytes · 总字节</span>
+                  <span id="q-byte-text" class="mono">0 / 16384 B</span>
+                </div>
+                <div class="progress-track">
+                  <div id="q-byte-bar" class="progress-fill"></div>
+                  <div id="q-byte-reserve" class="reserve-marker" title="Correction Bytes Reserve"></div>
+                </div>
+              </div>
+              <p class="muted small" id="q-reserve-note">Protected correction reserve is carved inside the total daily cap.</p>
+            </div>
+
+            <h4>Local Subjective Trust Edges · 本地主观信任边 (No Global Score)</h4>
+            <div class="table-wrap">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Peer</th>
+                    <th>Topic</th>
+                    <th>Trust</th>
+                    <th>Comp / Hon / Align</th>
+                    <th>Judge / Help / GPU</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="ni-edges"></tbody>
+              </table>
+            </div>
+
+            <div class="two-col-mini">
+              <div>
+                <h4>Topics · 主题 (<span id="ni-topics-count">0</span>)</h4>
+                <ul id="ni-topics" class="mini-list"></ul>
+              </div>
+              <div>
+                <h4>Root Projects &amp; Challenges · 根项目与质询</h4>
+                <ul id="ni-projects" class="mini-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Interactive Action Panels -->
+        <div class="mesh-right">
+          <!-- Message Composer -->
+          <div class="card">
+            <h3>Message Composer &amp; Live Pre-Screener · 消息发送与预筛</h3>
+            <p class="muted small">Try sending as <code>atlas</code> mentioning <em>"HSM timing side-channel"</em> to trigger the §11 private-topic leak warning, or send repeated messages from <code>sybil-x</code> to see local deduplication!</p>
+
+            <div class="form-row">
+              <label>Sender · 发送节点
+                <select id="mc-from"></select>
+              </label>
+              <label>Kind · 类型
+                <select id="mc-kind">
+                  <option value="original">original (原创)</option>
+                  <option value="citation">citation (引用)</option>
+                  <option value="forward">forward (转发)</option>
+                  <option value="recommendation">recommendation (推荐)</option>
+                  <option value="correction">correction (纠错 · 可用预留额度)</option>
+                  <option value="challenge">challenge (质询)</option>
+                </select>
+              </label>
+              <label>Citation Intent · 引用意图
+                <select id="mc-intent">
+                  <option value="">(none)</option>
+                  <option value="endorse">endorse (赞同)</option>
+                  <option value="dispute">dispute (反对)</option>
+                  <option value="verify">verify (求证)</option>
+                  <option value="warn">warn (提醒风险)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>Recipients · 接收节点</label>
+              <div id="mc-recipients" class="checkbox-row"></div>
+            </div>
+
+            <div class="form-group">
+              <label>Message Body · 消息内容
+                <textarea id="mc-body" rows="3" placeholder="Enter message text to sign, estimate dual-cap quota, and send via live HTTP P2P…"></textarea>
+              </label>
+            </div>
+
+            <div id="mc-leak-warning" class="callout callout-danger hidden"></div>
+            <div id="mc-estimate" class="estimate-strip">Pre-send quota estimate will appear here…</div>
+
+            <div class="form-actions">
+              <button id="btn-send-msg" class="btn btn-primary" type="button">Send Signed P2P Message · 发送</button>
+              <button id="btn-fill-leak" class="btn btn-ghost btn-sm" type="button">Test Private Leak</button>
+              <button id="btn-fill-contradict" class="btn btn-ghost btn-sm" type="button">Test Contradiction</button>
+            </div>
+            <div id="mc-result" class="result-box hidden"></div>
+          </div>
+
+          <!-- Zero-Trust Challenge Form -->
+          <div class="card">
+            <h3>Zero-Trust Signed Challenge · 零信任质询 (§5 / §14)</h3>
+            <p class="muted small">Any 0.0-trust newcomer can attach a signed counterexample without author permission, propagated to witness peers.</p>
+            <div class="form-row">
+              <label>Challenger · 质询者
+                <select id="ch-challenger"></select>
+              </label>
+              <label>Target Session · 目标会话
+                <select id="ch-target"></select>
+              </label>
+            </div>
+            <div class="form-group">
+              <label>Challenged Premise · 质疑前提
+                <input id="ch-premise" type="text" value="Single-pass cosine deduplication preserves 99.4% of objections without polarity checks">
+              </label>
+            </div>
+            <div class="form-group">
+              <label>Counterexample Evidence · 反例证据
+                <textarea id="ch-evidence" rows="2">Pair ("Method X succeeds on clock skew" vs "Method X does NOT succeed on clock skew") has cosine > 0.85 yet opposite conclusion.</textarea>
+              </label>
+            </div>
+            <button id="btn-submit-challenge" class="btn btn-secondary" type="button">Sign &amp; Propagate Challenge · 提交质询</button>
+            <div id="ch-result" class="result-box hidden"></div>
+          </div>
+
+          <!-- Trust Betrayal Trigger -->
+          <div class="card">
+            <h3>Trust Betrayal &amp; Blast-Radius Re-Audit · 信任背叛熔断 (§15)</h3>
+            <p class="muted small">Simulate an established partner suddenly pushing a conflicted recommendation: suspend direct/transitive trust edges and list affected past decisions.</p>
+            <div class="form-row">
+              <label>Evaluator Node · 评估节点
+                <select id="bt-evaluator"></select>
+              </label>
+              <label>Betrayer Peer · 背叛对端
+                <select id="bt-betrayer"></select>
+              </label>
+            </div>
+            <button id="btn-trigger-betrayal" class="btn btn-danger" type="button">⚡ Trigger Betrayal Blast-Radius · 触发熔断</button>
+            <div id="bt-result" class="result-box hidden"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CRYPTO & PRIVACY LAB -->
+    <section id="tab-crypto" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Cryptography &amp; Selective Disclosure Lab · 密码学与选择性披露实验室 (§8 / §16)</h2>
+          <p class="muted">100% Go 1.27 standard library — live Ed25519 challenge-response + anti-replay, SHA-384 content addressing, real NIST FIPS 203 ML-KEM-768 post-quantum key encapsulation, and AES-256-GCM selective disclosure.</p>
+        </div>
+        <button id="btn-run-crypto" class="btn btn-primary" type="button">🔐 Run Live Crypto &amp; PQC Trace · 运行实时验证</button>
+      </div>
+      <div id="crypto-output" class="crypto-grid">
+        <div class="card muted">Click "Run Live Crypto &amp; PQC Trace" to generate fresh ephemeral keys and run live verification.</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: OPEN HYPOTHESES -->
+    <section id="tab-hypotheses" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Open Hypotheses, Threat Model &amp; References · 待验证与诚实边界 (§18)</h2>
+          <p class="muted">Honest engineering boundaries: what this MVP proves, what remains falsifiable and open for field testing, and comparative references from the spec.</p>
+        </div>
+      </div>
+      <div id="hypotheses-content"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Attention-as-Trust MVP · Pure Go 1.27 Stdlib · Zero External Dependencies · 100% Offline Web Studio</span>
+    <span>No Global Database · No Universal Trust Score · Sovereign Nodes Only</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

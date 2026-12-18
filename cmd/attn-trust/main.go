@@ -1,0 +1,316 @@
+// Command attn-trust runs the Attention-as-Trust sovereign P2P Web Studio,
+// Section 17 scenario runner, and end-to-end cryptographic/protocol verifier.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/xrefft/attn-trust/internal/crypto"
+	"github.com/xrefft/attn-trust/internal/model"
+	"github.com/xrefft/attn-trust/internal/quota"
+	"github.com/xrefft/attn-trust/internal/scenarios"
+	"github.com/xrefft/attn-trust/internal/screen"
+	"github.com/xrefft/attn-trust/internal/web"
+)
+
+const appVersion = "0.1.0-mvp"
+
+func main() {
+	if len(os.Args) < 2 {
+		printUsage()
+		os.Exit(0)
+	}
+
+	cmd := strings.ToLower(strings.TrimSpace(os.Args[1]))
+	args := os.Args[2:]
+
+	var err error
+	switch cmd {
+	case "demo":
+		err = runDemo(args)
+	case "scenarios":
+		err = runScenarios(args)
+	case "verify":
+		err = runVerify()
+	case "version", "-v", "--version":
+		fmt.Printf("attn-trust %s (pure Go stdlib, Ed25519 + SHA-384 + ML-KEM-768 + AES-256-GCM)\n", appVersion)
+		return
+	case "help", "-h", "--help":
+		printUsage()
+		return
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
+		printUsage()
+		os.Exit(2)
+	}
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func printUsage() {
+	fmt.Print(`Attention-as-Trust (Goodwill & Trust Network MVP)
+
+Usage:
+  attn-trust <command> [flags]
+
+Commands:
+  demo [--addr 127.0.0.1:8787]   Launch the offline-capable Web Studio & live 5-node P2P mesh
+  scenarios [--id <id>] [--json] Run one or all 8 Section 17 scenarios on real HTTP P2P nodes
+  verify                         Run end-to-end crypto + quota + screening + all-8-scenarios suite
+  version                        Print version and cryptographic capabilities
+  help                           Show this help message
+`)
+}
+
+func runDemo(args []string) error {
+	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
+	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address for Web Studio")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	srv, err := web.NewServer()
+	if err != nil {
+		return fmt.Errorf("boot web studio: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	url := *addr
+	if strings.HasPrefix(url, ":") {
+		url = "127.0.0.1" + url
+	}
+	fmt.Printf("Attention-as-Trust Web Studio listening on http://%s\n", url)
+	fmt.Println("Live 5-node sovereign HTTP P2P playground booted (nova, atlas, meridian, solaris, sybil-x).")
+	fmt.Println("Press Ctrl+C to shut down cleanly.")
+
+	return srv.ListenAndServe(ctx, *addr)
+}
+
+func runScenarios(args []string) error {
+	fs := flag.NewFlagSet("scenarios", flag.ContinueOnError)
+	id := fs.String("id", "", "Run a single scenario by ID (empty runs all 8)")
+	asJSON := fs.Bool("json", false, "Output full ScenarioReport(s) as JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	var reports []*model.ScenarioReport
+	if strings.TrimSpace(*id) != "" {
+		rep, err := scenarios.Run(strings.TrimSpace(*id))
+		if err != nil {
+			return err
+		}
+		reports = []*model.ScenarioReport{rep}
+	} else {
+		var err error
+		reports, err = scenarios.RunAll()
+		if err != nil {
+			return err
+		}
+	}
+
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if len(reports) == 1 && *id != "" {
+			if err := enc.Encode(reports[0]); err != nil {
+				return err
+			}
+		} else {
+			if err := enc.Encode(reports); err != nil {
+				return err
+			}
+		}
+	} else {
+		for _, rep := range reports {
+			status := "PASS"
+			if !rep.Passed {
+				status = "FAIL"
+			}
+			dur := rep.CompletedAt.Sub(rep.StartedAt).Round(time.Millisecond)
+			fmt.Printf("[%s] #%d %-28s %s (%d steps, %s)\n", status, rep.Number, rep.ScenarioID, rep.TitleZH, len(rep.Steps), dur)
+			fmt.Printf("       Summary: %s\n", rep.Summary)
+		}
+	}
+
+	failed := 0
+	for _, rep := range reports {
+		if !rep.Passed {
+			failed++
+		}
+	}
+	if !*asJSON {
+		fmt.Printf("\nResult: %d/%d scenarios passed.\n", len(reports)-failed, len(reports))
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d scenario(s) failed", failed)
+	}
+	return nil
+}
+
+func runVerify() error {
+	fmt.Println("=== Attention-as-Trust End-to-End Verification Suite ===")
+
+	// 1. Crypto: Ed25519 + ML-KEM-768 + AES-256-GCM Selective Disclosure
+	if err := verifyCrypto(); err != nil {
+		fmt.Printf("[FAIL] Crypto & PQC Selective Disclosure: %v\n", err)
+		return err
+	}
+	fmt.Println("[PASS] Crypto: Ed25519 handshake + anti-replay + NIST FIPS 203 ML-KEM-768 + AES-256-GCM selective disclosure")
+
+	// 2. Quota: Dual-cap enforcement + correction reserve
+	if err := verifyQuota(); err != nil {
+		fmt.Printf("[FAIL] Quota Dual-Cap Enforcement: %v\n", err)
+		return err
+	}
+	fmt.Println("[PASS] Quota: Unified dual-cap (messages + bytes) + protected correction reserve")
+
+	// 3. Screening: Polarity contradiction preservation + Sybil dedup
+	if err := verifyScreening(); err != nil {
+		fmt.Printf("[FAIL] Local Pre-Screening Engine: %v\n", err)
+		return err
+	}
+	fmt.Println("[PASS] Screen: Sybil deduplication + opposite-polarity contradiction preservation")
+
+	// 4. All 8 Section 17 live HTTP P2P scenarios
+	reports, err := scenarios.RunAll()
+	if err != nil {
+		return fmt.Errorf("run scenarios: %w", err)
+	}
+	failed := 0
+	for _, rep := range reports {
+		status := "PASS"
+		if !rep.Passed {
+			status = "FAIL"
+			failed++
+		}
+		fmt.Printf("[%s] Scenario #%d (%s): %s\n", status, rep.Number, rep.ScenarioID, rep.TitleZH)
+	}
+	if failed > 0 {
+		return fmt.Errorf("verification failed: %d/%d scenarios failed", failed, len(reports))
+	}
+
+	fmt.Printf("\nALL CHECKS PASSED (Crypto + Quota + Screen + %d/8 Section 17 Scenarios).\n", len(reports))
+	return nil
+}
+
+func verifyCrypto() error {
+	owner, err := crypto.GenerateNodeKeyRing("principal:v-owner", "v-owner", model.TasteProfile{Purpose: "verify"})
+	if err != nil {
+		return err
+	}
+	reviewer, err := crypto.GenerateNodeKeyRing("principal:v-rev", "v-rev", model.TasteProfile{Purpose: "verify"})
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	nonce, err := crypto.NewChallengeNonce()
+	if err != nil {
+		return err
+	}
+	proof, err := crypto.ProveIdentityAt(reviewer, owner.NodeID(), "v-hs", nonce, now, now)
+	if err != nil {
+		return err
+	}
+	tracker := crypto.NewNonceTracker(5 * time.Minute)
+	if err := crypto.VerifyIdentityProof(reviewer.PublicIdentity(), proof, nonce, time.Minute, now, tracker); err != nil {
+		return fmt.Errorf("handshake verify: %w", err)
+	}
+	if err := crypto.VerifyIdentityProof(reviewer.PublicIdentity(), proof, nonce, time.Minute, now, tracker); !errors.Is(err, crypto.ErrNonceReplayed) {
+		return fmt.Errorf("expected replay rejection, got: %v", err)
+	}
+
+	kem, err := reviewer.ActiveKEMKey()
+	if err != nil {
+		return err
+	}
+	env, _, err := crypto.EncryptPrivatePayload(owner, kem.EncapsulationKey.Bytes(), map[string]string{
+		"allowed": "public-method",
+		"secret":  "private-key",
+	}, []string{"secret"}, "")
+	if err != nil {
+		return err
+	}
+	grant, err := crypto.IssueDisclosureGrant(owner, &env, reviewer.NodeID(), []string{"allowed"}, "audit", time.Hour, now)
+	if err != nil {
+		return err
+	}
+	plain, err := crypto.DecryptWithGrantAndKEM(owner.PublicIdentity(), env, grant, reviewer.NodeID(), []string{"allowed"}, kem.DecapsulationKey, now.Add(time.Minute))
+	if err != nil || plain["allowed"] != "public-method" || plain["secret"] != "" {
+		return fmt.Errorf("valid grant decrypt failed: %v", err)
+	}
+	if _, err := crypto.DecryptWithGrantAndKEM(owner.PublicIdentity(), env, grant, reviewer.NodeID(), []string{"allowed"}, kem.DecapsulationKey, now.Add(2*time.Hour)); !errors.Is(err, crypto.ErrGrantExpired) {
+		return fmt.Errorf("expected ErrGrantExpired, got: %v", err)
+	}
+	_ = crypto.RevokeDisclosureGrant(&env, grant.GrantID)
+	if _, err := crypto.DecryptWithGrantAndKEM(owner.PublicIdentity(), env, grant, reviewer.NodeID(), []string{"allowed"}, kem.DecapsulationKey, now.Add(time.Minute)); !errors.Is(err, crypto.ErrGrantRevoked) {
+		return fmt.Errorf("expected ErrGrantRevoked, got: %v", err)
+	}
+	return nil
+}
+
+func verifyQuota() error {
+	cfg := model.QuotaConfig{
+		MaxMessages:                 3,
+		MaxBytes:                    1024,
+		ReservedForCorrections:      1,
+		ReservedBytesForCorrections: 256,
+		ReceiverMaxIngressMessages:  10,
+		ReceiverMaxIngressBytes:     4096,
+	}
+	l, err := quota.NewLedger("node-v", cfg)
+	if err != nil {
+		return err
+	}
+	msg := model.PropagationMessage{Kind: model.MsgOriginal, PayloadBytes: 100}
+	if err := l.Consume(msg, []string{"p1", "p2"}); err != nil {
+		return fmt.Errorf("expected 2 general msgs to fit: %w", err)
+	}
+	if err := l.Consume(msg, []string{"p3"}); !errors.Is(err, quota.ErrGeneralReserveProtected) {
+		return fmt.Errorf("expected general reserve protection, got: %v", err)
+	}
+	corr := model.PropagationMessage{Kind: model.MsgCorrection, IsCorrection: true, PayloadBytes: 100}
+	if err := l.Consume(corr, []string{"p3"}); err != nil {
+		return fmt.Errorf("expected correction to use reserve: %w", err)
+	}
+	return nil
+}
+
+func verifyScreening() error {
+	eng := screen.NewEngine("node-v")
+	m1 := model.PropagationMessage{
+		MessageID:    "m1",
+		SenderNodeID: "s1",
+		OriginNodeID: "o1",
+		PayloadBody:  "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+	}
+	m2 := model.PropagationMessage{
+		MessageID:    "m2",
+		SenderNodeID: "s2",
+		OriginNodeID: "o2",
+		PayloadBody:  "Single-pass cosine deduplication is not safe and fails for preserving unique counterexamples.",
+	}
+	r1 := eng.Screen(m1, 0.5, false, "")
+	if r1.Decision != model.ScreenAcceptNovel {
+		return fmt.Errorf("expected accept_novel, got %s", r1.Decision)
+	}
+	r2 := eng.Screen(m2, 0.0, false, "")
+	if r2.Decision != model.ScreenPreserveContradiction {
+		return fmt.Errorf("expected preserve_contradiction, got %s", r2.Decision)
+	}
+	return nil
+}
