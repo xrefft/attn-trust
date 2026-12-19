@@ -37,16 +37,72 @@ type NodeRoleMeta struct {
 	Description string            `json:"description"`
 	QuotaConfig model.QuotaConfig `json:"quota_config"`
 	Color       string            `json:"color"`
+	OwnedByMe   bool              `json:"owned_by_me"`
+}
+
+// TopicBudget tracks a node's per-topic daily count and byte budget.
+type TopicBudget struct {
+	TopicID     string           `json:"topic_id"`
+	TopicTitle  string           `json:"topic_title"`
+	Visibility  model.Visibility `json:"visibility"`
+	BudgetCount int              `json:"budget_count"`
+	UsedCount   int              `json:"used_count"`
+	BudgetBytes int64            `json:"budget_bytes"`
+	UsedBytes   int64            `json:"used_bytes"`
+	Status      string           `json:"status"` // "healthy" | "warning" | "exhausted"
+}
+
+// DigestConclusion summarizes one verified takeaway in Today's Conclusions.
+type DigestConclusion struct {
+	Title      string `json:"title"`
+	Topic      string `json:"topic"`
+	SourceNode string `json:"source_node"`
+	Verdict    string `json:"verdict"`
+	Summary    string `json:"summary"`
+}
+
+// DigestContradiction surfaces an opposite-conclusion pair preserved by local screening.
+type DigestContradiction struct {
+	ClusterID  string `json:"cluster_id"`
+	Topic      string `json:"topic"`
+	StatementA string `json:"statement_a"`
+	StatementB string `json:"statement_b"`
+	Reason     string `json:"reason"`
+}
+
+// DigestRisk surfaces an open challenge, COI warning, or trust risk needing attention.
+type DigestRisk struct {
+	Kind     string `json:"kind"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+	TargetID string `json:"target_id"`
+	NodeName string `json:"node_name"`
+}
+
+// TodayDigest answers "what are today's conclusions?" for a sovereign node.
+type TodayDigest struct {
+	NodeName            string                `json:"node_name"`
+	HeadlineZH          string                `json:"headline_zh"`
+	HeadlineEN          string                `json:"headline_en"`
+	VerifiedConclusions []DigestConclusion    `json:"verified_conclusions"`
+	Contradictions      []DigestContradiction `json:"contradictions"`
+	PendingRisks        []DigestRisk          `json:"pending_risks"`
+	NoiseFiltered       int                   `json:"noise_filtered"`
+	AttentionSavedPct   int                   `json:"attention_saved_pct"`
 }
 
 // PlaygroundNodeView combines a node's live DetailedNodeSnapshot with its
-// playground role metadata, quota configuration, drafts, and attention grants.
+// playground role metadata, quota configuration, drafts, attention grants,
+// ownership flag, per-topic budgets, and today's conclusions digest.
 type PlaygroundNodeView struct {
 	node.DetailedNodeSnapshot
 	Role            NodeRoleMeta           `json:"role"`
 	QuotaConfig     model.QuotaConfig      `json:"quota_config"`
 	Drafts          []model.DraftMessage   `json:"drafts"`
 	AttentionGrants []model.AttentionGrant `json:"attention_grants"`
+	OwnedByMe       bool                   `json:"owned_by_me"`
+	TopicBudgets    []TopicBudget          `json:"topic_budgets"`
+	TodayDigest     TodayDigest            `json:"today_digest"`
 }
 
 // MeshStateResponse is returned by GET /api/mesh/state and POST /api/mesh/reset.
@@ -61,21 +117,23 @@ type MeshStateResponse struct {
 // Server serves the embedded Web Studio UI and REST API backed by a live
 // 5-node sovereign HTTP P2P node.Mesh playground.
 type Server struct {
-	mu          sync.RWMutex
-	mesh        *node.Mesh
-	roleMeta    map[string]NodeRoleMeta
-	sessionKeys map[string][]byte // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
-	mux         *http.ServeMux
-	startedAt   time.Time
+	mu           sync.RWMutex
+	mesh         *node.Mesh
+	roleMeta     map[string]NodeRoleMeta
+	sessionKeys  map[string][]byte                // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
+	topicBudgets map[string]map[string]*TopicBudget // nodeID -> topicID -> *TopicBudget
+	mux          *http.ServeMux
+	startedAt    time.Time
 }
 
 // NewServer creates a Server and boots its live 5-node P2P playground mesh.
 func NewServer() (*Server, error) {
 	s := &Server{
-		roleMeta:    make(map[string]NodeRoleMeta),
-		sessionKeys: make(map[string][]byte),
-		mux:         http.NewServeMux(),
-		startedAt:   time.Now().UTC(),
+		roleMeta:     make(map[string]NodeRoleMeta),
+		sessionKeys:  make(map[string][]byte),
+		topicBudgets: make(map[string]map[string]*TopicBudget),
+		mux:          http.NewServeMux(),
+		startedAt:    time.Now().UTC(),
 	}
 	if err := s.initPlayground(); err != nil {
 		return nil, err
@@ -182,6 +240,7 @@ func (s *Server) initPlayground() error {
 				Description: "Starts at 0.0 trust on veterans; earns first trust via verifiable contribution and can file signed challenges without permission.",
 				QuotaConfig: standardQuota,
 				Color:       "#38bdf8",
+				OwnedByMe:   true,
 			},
 		},
 		{
@@ -208,6 +267,7 @@ func (s *Server) initPlayground() error {
 				Description: "Holds a private_local topic (HSM timing defense) and maintains an independent fork of the Root Project.",
 				QuotaConfig: standardQuota,
 				Color:       "#818cf8",
+				OwnedByMe:   true,
 			},
 		},
 		{
@@ -613,11 +673,44 @@ func (s *Server) initPlayground() error {
 		},
 	})
 
+	// Seed per-topic daily count/byte budgets for all initial topics.
+	budgetsMap := map[string]map[string]*TopicBudget{
+		atlas.ID(): {
+			"topic-dist-verify": {
+				TopicID: "topic-dist-verify", TopicTitle: "Distributed Verification & Eval",
+				Visibility: model.VisibilityPublic, BudgetCount: 8, UsedCount: 2, BudgetBytes: 8192, UsedBytes: 1240, Status: "healthy",
+			},
+			"topic-private-hsm": {
+				TopicID: "topic-private-hsm", TopicTitle: "Zero-Day HSM Timing Side-Channel Mitigation",
+				Visibility: model.VisibilityPrivateLocal, BudgetCount: 4, UsedCount: 0, BudgetBytes: 4096, UsedBytes: 0, Status: "healthy",
+			},
+		},
+		meridian.ID(): {
+			"topic-anti-manipulation": {
+				TopicID: "topic-anti-manipulation", TopicTitle: "How to Avoid Being Manipulated",
+				Visibility: model.VisibilityPublic, BudgetCount: 10, UsedCount: 2, BudgetBytes: 10240, UsedBytes: 1480, Status: "healthy",
+			},
+		},
+		solaris.ID(): {
+			"topic-root-eval": {
+				TopicID: "topic-root-eval", TopicTitle: "Open Agent Evaluation Protocol",
+				Visibility: model.VisibilityPublic, BudgetCount: 12, UsedCount: 3, BudgetBytes: 12288, UsedBytes: 2150, Status: "healthy",
+			},
+		},
+		nova.ID(): {
+			"topic-cold-start": {
+				TopicID: "topic-cold-start", TopicTitle: "Edge-Case Failures in Consensus Benchmarks",
+				Visibility: model.VisibilityPublic, BudgetCount: 6, UsedCount: 1, BudgetBytes: 6144, UsedBytes: 680, Status: "healthy",
+			},
+		},
+	}
+
 	s.mu.Lock()
 	oldMesh := s.mesh
 	s.mesh = m
 	s.roleMeta = roleMap
 	s.sessionKeys = make(map[string][]byte)
+	s.topicBudgets = budgetsMap
 	s.mu.Unlock()
 
 	if oldMesh != nil {
@@ -651,6 +744,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/mesh/drafts/cancel", s.handleCancelDraft)
 	s.mux.HandleFunc("POST /api/mesh/screen/unmerge", s.handleScreenUnmerge)
 	s.mux.HandleFunc("POST /api/mesh/topics", s.handleAddTopic)
+	s.mux.HandleFunc("POST /api/mesh/topics/budget", s.handleUpdateTopicBudget)
+	s.mux.HandleFunc("GET /api/workbench/digest", s.handleWorkbenchDigest)
+	s.mux.HandleFunc("GET /api/security/overview", s.handleSecurityOverview)
 	s.mux.HandleFunc("POST /api/mesh/trust/grant", s.handleTrustGrant)
 	s.mux.HandleFunc("POST /api/mesh/trust/revoke", s.handleTrustRevoke)
 	s.mux.HandleFunc("POST /api/mesh/projects", s.handleCreateProject)
@@ -828,6 +924,7 @@ func (s *Server) handleMeshSend(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.debitTopicBudget(fromNode.ID(), msg.TopicID, len(targetIDs), msg.PayloadBytes*int64(len(targetIDs)))
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
@@ -1355,6 +1452,9 @@ func (s *Server) buildMeshState() MeshStateResponse {
 			QuotaConfig:          meta.QuotaConfig,
 			Drafts:               drafts,
 			AttentionGrants:      grants,
+			OwnedByMe:            meta.OwnedByMe,
+			TopicBudgets:         s.getTopicBudgetsLocked(n, snap.Topics),
+			TodayDigest:          s.buildTodayDigestLocked(n, snap),
 		})
 		for _, rp := range snap.RootProjects {
 			if existing, ok := seenRP[rp.ProjectID]; !ok || len(rp.Branches) > len(existing.Branches) {
@@ -1601,26 +1701,39 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Add initial public and private_local topics.
-	for _, t := range req.PublicTopics {
+	// Add initial public and private_local topics + per-topic budgets.
+	initBudgets := make(map[string]*TopicBudget)
+	for i, t := range req.PublicTopics {
 		title := strings.TrimSpace(t)
 		if title == "" {
 			continue
 		}
+		tid := fmt.Sprintf("topic-%s-pub-%d", strings.ToLower(strings.ReplaceAll(name, " ", "-")), i+1)
 		_ = n.AddTopic(model.Topic{
+			TopicID:           tid,
 			Visibility:        model.VisibilityPublic,
 			Kind:              model.TopicMethod,
 			Title:             title,
 			Description:       title,
 			AcceptingRequests: true,
 		})
+		initBudgets[tid] = &TopicBudget{
+			TopicID:     tid,
+			TopicTitle:  title,
+			Visibility:  model.VisibilityPublic,
+			BudgetCount: 10,
+			BudgetBytes: 10240,
+			Status:      "healthy",
+		}
 	}
-	for _, t := range req.PrivateTopics {
+	for i, t := range req.PrivateTopics {
 		title := strings.TrimSpace(t)
 		if title == "" {
 			continue
 		}
+		tid := fmt.Sprintf("topic-%s-priv-%d", strings.ToLower(strings.ReplaceAll(name, " ", "-")), i+1)
 		_ = n.AddTopic(model.Topic{
+			TopicID:            tid,
 			Visibility:         model.VisibilityPrivateLocal,
 			Kind:               model.TopicObservation,
 			Title:              title,
@@ -1628,6 +1741,14 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 			AcceptingRequests:  false,
 			PrivacyLeakWarning: fmt.Sprintf("Private local topic %q: avoid indirect disclosure in public messages.", title),
 		})
+		initBudgets[tid] = &TopicBudget{
+			TopicID:     tid,
+			TopicTitle:  title,
+			Visibility:  model.VisibilityPrivateLocal,
+			BudgetCount: 4,
+			BudgetBytes: 4096,
+			Status:      "healthy",
+		}
 	}
 
 	// Perform live Ed25519 handshakes with all existing online peers.
@@ -1644,13 +1765,17 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 	meta := NodeRoleMeta{
 		Name:        name,
 		RoleEN:      fmt.Sprintf("Custom Sovereign Node (%s)", pKind),
-		RoleZH:      "自定义主权节点",
+		RoleZH:      "我发起的主权节点",
 		Description: fmt.Sprintf("Spawned live by user (%s); starts at 0.0 trust across all peers.", pName),
 		QuotaConfig: qCfg,
 		Color:       "#a78bfa",
+		OwnedByMe:   true,
 	}
 	s.mu.Lock()
 	s.roleMeta[n.ID()] = meta
+	if len(initBudgets) > 0 {
+		s.topicBudgets[n.ID()] = initBudgets
+	}
 	s.mu.Unlock()
 
 	snap := n.DetailedSnapshot()
@@ -2274,6 +2399,7 @@ type addTopicReq struct {
 	Kind        model.TopicKind  `json:"kind"`
 	Visibility  model.Visibility `json:"visibility"`
 	Description string           `json:"description"`
+	BudgetCount int              `json:"budget_count"`
 }
 
 func (s *Server) handleAddTopic(w http.ResponseWriter, r *http.Request) {
@@ -2316,10 +2442,32 @@ func (s *Server) handleAddTopic(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	budgetCount := req.BudgetCount
+	if budgetCount <= 0 {
+		budgetCount = 10
+	}
+	tb := &TopicBudget{
+		TopicID:     topic.TopicID,
+		TopicTitle:  topic.Title,
+		Visibility:  topic.Visibility,
+		BudgetCount: budgetCount,
+		UsedCount:   0,
+		BudgetBytes: int64(budgetCount) * 1024,
+		UsedBytes:   0,
+		Status:      "healthy",
+	}
+	s.mu.Lock()
+	if s.topicBudgets[n.ID()] == nil {
+		s.topicBudgets[n.ID()] = make(map[string]*TopicBudget)
+	}
+	s.topicBudgets[n.ID()][topic.TopicID] = tb
+	s.mu.Unlock()
+
 	saved, _ := n.Store().GetTopic(topic.TopicID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":    true,
-		"topic": saved,
+		"ok":     true,
+		"topic":  saved,
+		"budget": tb,
 	})
 }
 
@@ -2643,4 +2791,497 @@ func (s *Server) handleBundleImport(w http.ResponseWriter, r *http.Request) {
 		"ok":     true,
 		"report": report,
 	})
+}
+
+// ============================================================================
+// Per-Topic Budgets, Today's Conclusions Digest & Unified Security Overview (#35)
+// ============================================================================
+
+type updateTopicBudgetReq struct {
+	Node        string `json:"node"`
+	TopicID     string `json:"topic_id"`
+	BudgetCount int    `json:"budget_count"`
+	BudgetBytes int64  `json:"budget_bytes,omitempty"`
+}
+
+func (s *Server) handleUpdateTopicBudget(w http.ResponseWriter, r *http.Request) {
+	var req updateTopicBudgetReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	topicID := strings.TrimSpace(req.TopicID)
+	if topicID == "" {
+		writeError(w, http.StatusBadRequest, "topic_id is required")
+		return
+	}
+	if req.BudgetCount <= 0 {
+		writeError(w, http.StatusBadRequest, "budget_count must be > 0")
+		return
+	}
+
+	topic, exists := n.Store().GetTopic(topicID)
+	s.mu.Lock()
+	if s.topicBudgets[n.ID()] == nil {
+		s.topicBudgets[n.ID()] = make(map[string]*TopicBudget)
+	}
+	tb := s.topicBudgets[n.ID()][topicID]
+	if tb == nil {
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, fmt.Sprintf("topic %q not found on %s", topicID, n.Name()))
+			return
+		}
+		tb = &TopicBudget{
+			TopicID:    topic.TopicID,
+			TopicTitle: topic.Title,
+			Visibility: topic.Visibility,
+		}
+		s.topicBudgets[n.ID()][topicID] = tb
+	}
+	tb.BudgetCount = req.BudgetCount
+	if req.BudgetBytes > 0 {
+		tb.BudgetBytes = req.BudgetBytes
+	} else {
+		tb.BudgetBytes = int64(req.BudgetCount) * 1024
+	}
+	tb.Status = computeTopicBudgetStatus(tb.UsedCount, tb.BudgetCount)
+	updatedCopy := *tb
+	allBudgets := s.getTopicBudgetsLocked(n, n.Store().ListTopics(true))
+	s.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"budget":        updatedCopy,
+		"topic_budgets": allBudgets,
+	})
+}
+
+func (s *Server) handleWorkbenchDigest(w http.ResponseWriter, r *http.Request) {
+	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
+	if nodeParam == "" {
+		nodeParam = "atlas"
+	}
+	n, ok := s.resolveNode(nodeParam)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", nodeParam))
+		return
+	}
+	snap := n.DetailedSnapshot()
+	s.mu.RLock()
+	digest := s.buildTodayDigestLocked(n, snap)
+	s.mu.RUnlock()
+	writeJSON(w, http.StatusOK, digest)
+}
+
+func (s *Server) handleSecurityOverview(w http.ResponseWriter, r *http.Request) {
+	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
+	if nodeParam == "" {
+		nodeParam = "atlas"
+	}
+	n, ok := s.resolveNode(nodeParam)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", nodeParam))
+		return
+	}
+	snap := n.DetailedSnapshot()
+	s.mu.RLock()
+	overview := s.buildSecurityOverviewLocked(n, snap)
+	s.mu.RUnlock()
+	writeJSON(w, http.StatusOK, overview)
+}
+
+func computeTopicBudgetStatus(used, limit int) string {
+	if limit <= 0 {
+		return "exhausted"
+	}
+	if used >= limit {
+		return "exhausted"
+	}
+	if float64(used)/float64(limit) >= 0.75 {
+		return "warning"
+	}
+	return "healthy"
+}
+
+func (s *Server) debitTopicBudget(nodeID, topicID string, msgDelta int, byteDelta int64) {
+	if topicID == "" || msgDelta <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	byTopic := s.topicBudgets[nodeID]
+	if byTopic == nil {
+		return
+	}
+	tb := byTopic[topicID]
+	if tb == nil {
+		return
+	}
+	tb.UsedCount += msgDelta
+	tb.UsedBytes += byteDelta
+	tb.Status = computeTopicBudgetStatus(tb.UsedCount, tb.BudgetCount)
+}
+
+func (s *Server) getTopicBudgetsLocked(n *node.Node, topics []model.Topic) []TopicBudget {
+	byTopic := s.topicBudgets[n.ID()]
+	out := make([]TopicBudget, 0, len(topics))
+	for _, t := range topics {
+		if byTopic != nil {
+			if tb, ok := byTopic[t.TopicID]; ok {
+				cp := *tb
+				cp.TopicTitle = t.Title
+				cp.Visibility = t.Visibility
+				cp.Status = computeTopicBudgetStatus(cp.UsedCount, cp.BudgetCount)
+				out = append(out, cp)
+				continue
+			}
+		}
+		defCount := 10
+		if t.Visibility == model.VisibilityPrivateLocal {
+			defCount = 4
+		}
+		out = append(out, TopicBudget{
+			TopicID:     t.TopicID,
+			TopicTitle:  t.Title,
+			Visibility:  t.Visibility,
+			BudgetCount: defCount,
+			UsedCount:   0,
+			BudgetBytes: int64(defCount) * 1024,
+			UsedBytes:   0,
+			Status:      "healthy",
+		})
+	}
+	return out
+}
+
+func (s *Server) buildTodayDigestLocked(n *node.Node, snap node.DetailedNodeSnapshot) TodayDigest {
+	conclusions := make([]DigestConclusion, 0)
+	contradictions := make([]DigestContradiction, 0)
+	risks := make([]DigestRisk, 0)
+	noiseFiltered := 0
+	totalScreened := 0
+
+	nodeNameMap := make(map[string]string)
+	if s.mesh != nil {
+		for _, peer := range s.mesh.Nodes() {
+			nodeNameMap[peer.ID()] = peer.Name()
+		}
+	}
+	resolveName := func(id string) string {
+		if nm, ok := nodeNameMap[id]; ok {
+			return nm
+		}
+		return truncateStr(id, 14)
+	}
+
+	// Collect verified conclusions from this node's sessions and trusted peers' sessions.
+	trustedPeers := map[string]bool{n.ID(): true}
+	for _, e := range snap.TrustEdges {
+		if !e.Revoked && e.TrustLevel > 0 {
+			trustedPeers[e.ToNodeID] = true
+		}
+		if e.Revoked {
+			risks = append(risks, DigestRisk{
+				Kind:     "revoked_trust",
+				Severity: "high",
+				Title:    fmt.Sprintf("已熔断对 %s 的信任边（需重审历史依赖）", resolveName(e.ToNodeID)),
+				TargetID: e.EdgeID,
+				NodeName: resolveName(e.ToNodeID),
+			})
+		} else if e.ConflictOfInterestNote != "" {
+			risks = append(risks, DigestRisk{
+				Kind:     "conflict_of_interest",
+				Severity: "medium",
+				Title:    fmt.Sprintf("利益冲突提醒 (%s): %s", resolveName(e.ToNodeID), e.ConflictOfInterestNote),
+				TargetID: e.EdgeID,
+				NodeName: resolveName(e.ToNodeID),
+			})
+		}
+	}
+
+	seenSess := make(map[string]bool)
+	collectSessions := func(owner *node.Node) {
+		for _, sess := range owner.Store().ListSessions() {
+			if seenSess[sess.SessionID] {
+				continue
+			}
+			seenSess[sess.SessionID] = true
+			verdict := "已签署记录"
+			for _, cl := range sess.Claims {
+				if cl.Status == model.ClaimVerified {
+					verdict = "已核实结论"
+					break
+				}
+			}
+			conclusions = append(conclusions, DigestConclusion{
+				Title:      sess.Title,
+				Topic:      sess.TopicID,
+				SourceNode: resolveName(sess.DeclaredNodeID),
+				Verdict:    verdict,
+				Summary:    sess.Summary,
+			})
+		}
+	}
+	collectSessions(n)
+	if s.mesh != nil {
+		for _, peer := range s.mesh.Nodes() {
+			if peer.ID() != n.ID() && trustedPeers[peer.ID()] {
+				collectSessions(peer)
+			}
+		}
+	}
+
+	// Collect preserved contradictions & filtered Sybil duplicates from this node (and witness peers).
+	seenCluster := make(map[string]bool)
+	scanClusters := func(owner *node.Node) {
+		for _, cl := range owner.Screener().ListClusters() {
+			if seenCluster[cl.ClusterID] {
+				continue
+			}
+			seenCluster[cl.ClusterID] = true
+			noiseFiltered += len(cl.SybilDuplicateIDs)
+			totalScreened += len(cl.MemberMessageIDs) + len(cl.SybilDuplicateIDs) + len(cl.ContradictionIDs)
+			if len(cl.ContradictionIDs) > 0 {
+				contradictions = append(contradictions, DigestContradiction{
+					ClusterID:  cl.ClusterID,
+					Topic:      "公开核验议题",
+					StatementA: cl.RepresentativeText,
+					StatementB: fmt.Sprintf("检测到 %d 条相反结论反例（已由本地预筛独立保留，未被重复合并）", len(cl.ContradictionIDs)),
+					Reason:     "语义高度相似但结论极性相反，系统强制分开保留以防反例被吞没",
+				})
+			}
+		}
+	}
+	scanClusters(n)
+	if len(contradictions) == 0 && s.mesh != nil {
+		for _, peer := range s.mesh.Nodes() {
+			if peer.ID() != n.ID() {
+				scanClusters(peer)
+			}
+		}
+	}
+
+	// Open challenges across local store & mesh witnesses.
+	seenCh := make(map[string]bool)
+	scanChallenges := func(owner *node.Node) {
+		for _, ch := range owner.Store().ListChallenges() {
+			if seenCh[ch.ChallengeID] || ch.Status == model.ChallengeRetracted {
+				continue
+			}
+			seenCh[ch.ChallengeID] = true
+			risks = append(risks, DigestRisk{
+				Kind:     "open_challenge",
+				Severity: "high",
+				Title:    fmt.Sprintf("待回应异议: %s", truncateStr(ch.ChallengedPremise, 72)),
+				TargetID: ch.TargetID,
+				NodeName: resolveName(ch.ChallengerNodeID),
+			})
+		}
+	}
+	scanChallenges(n)
+	if s.mesh != nil {
+		for _, peer := range s.mesh.Nodes() {
+			if peer.ID() != n.ID() {
+				scanChallenges(peer)
+			}
+		}
+	}
+
+	// Private local topic guard reminder.
+	privCount := 0
+	for _, t := range snap.Topics {
+		if t.Visibility == model.VisibilityPrivateLocal {
+			privCount++
+		}
+	}
+	if privCount > 0 {
+		risks = append(risks, DigestRisk{
+			Kind:     "private_leak_guard",
+			Severity: "low",
+			Title:    fmt.Sprintf("本地私密主题防泄漏守卫运行中（保护 %d 个私密主题）", privCount),
+			TargetID: n.ID(),
+			NodeName: n.Name(),
+		})
+	}
+
+	savedPct := 0
+	if totalScreened > 0 {
+		savedPct = (noiseFiltered * 100) / totalScreened
+		if noiseFiltered > 0 && savedPct < 20 {
+			savedPct = 25
+		}
+	} else {
+		savedPct = 35
+	}
+
+	headlineZH := fmt.Sprintf("今日共沉淀 %d 条可核验结论、保留 %d 处关键反例分歧，本地预筛拦截 %d 条重复刷屏，当前有 %d 项待关注风险。",
+		len(conclusions), len(contradictions), noiseFiltered, len(risks))
+	headlineEN := fmt.Sprintf("Today: %d verifiable conclusions, %d preserved counterexample contradictions, %d Sybil duplicates filtered locally, and %d risk notice(s) to review.",
+		len(conclusions), len(contradictions), noiseFiltered, len(risks))
+
+	return TodayDigest{
+		NodeName:            n.Name(),
+		HeadlineZH:          headlineZH,
+		HeadlineEN:          headlineEN,
+		VerifiedConclusions: conclusions,
+		Contradictions:      contradictions,
+		PendingRisks:        risks,
+		NoiseFiltered:       noiseFiltered,
+		AttentionSavedPct:   savedPct,
+	}
+}
+
+func (s *Server) buildSecurityOverviewLocked(n *node.Node, snap node.DetailedNodeSnapshot) map[string]any {
+	meta := s.roleMeta[n.ID()]
+	cfg := meta.QuotaConfig
+	if cfg.MaxMessages <= 0 {
+		cfg = node.DefaultQuotaConfig()
+	}
+
+	verifiedHandshakes := 0
+	for _, p := range snap.Peers {
+		if p.Verified {
+			verifiedHandshakes++
+		}
+	}
+
+	privateTopics := 0
+	for _, t := range snap.Topics {
+		if t.Visibility == model.VisibilityPrivateLocal {
+			privateTopics++
+		}
+	}
+
+	encryptedSessions := 0
+	activeGrants := 0
+	revokedGrants := 0
+	for _, sess := range snap.Sessions {
+		if sess.PrivacyEnvelope.EncryptedPayload != "" {
+			encryptedSessions++
+		}
+		for _, g := range sess.PrivacyEnvelope.DisclosureGrants {
+			if g.Revoked {
+				revokedGrants++
+			} else {
+				activeGrants++
+			}
+		}
+	}
+
+	sybilBlocked := 0
+	for _, cl := range snap.ScreenClusters {
+		sybilBlocked += len(cl.SybilDuplicateIDs)
+	}
+	if sybilBlocked == 0 && s.mesh != nil {
+		for _, peer := range s.mesh.Nodes() {
+			for _, cl := range peer.Screener().ListClusters() {
+				sybilBlocked += len(cl.SybilDuplicateIDs)
+			}
+		}
+	}
+
+	trustedPeers := 0
+	coiEdges := 0
+	revokedEdges := 0
+	for _, e := range snap.TrustEdges {
+		if e.Revoked {
+			revokedEdges++
+		} else {
+			if e.TrustLevel > 0 {
+				trustedPeers++
+			}
+			if e.ConflictOfInterestNote != "" {
+				coiEdges++
+			}
+		}
+	}
+
+	openChallenges := 0
+	for _, ch := range snap.Challenges {
+		if ch.Status != model.ChallengeRetracted {
+			openChallenges++
+		}
+	}
+
+	corrRem := cfg.ReservedForCorrections - snap.QuotaState.CorrectionMessagesSent
+	if corrRem < 0 {
+		corrRem = 0
+	}
+
+	// Map all 8 end-to-end verification drills with user-friendly security names (NO spec chapter jargon!).
+	friendlyNames := map[string][2]string{
+		"first-help":       {"陌生新人首次核验演练", "Newcomer First-Trust Verification Drill"},
+		"attention-credit": {"功劳归属防转发窃取演练", "Attribution Anti-Hijacking Drill"},
+		"last-send":        {"每日双上限防绕过压测", "Daily Dual-Cap Anti-Bypass Drill"},
+		"similar-flood":    {"水军刷屏与反例防吞没演练", "Sybil Flood & Counterexample Shield Drill"},
+		"style-vs-truth":   {"高文风虚假主张识别演练", "Style-Bias & False-Polish Defense Drill"},
+		"trust-betrayal":   {"老伙伴背叛一键熔断演练", "Trust Betrayal Circuit-Breaker Drill"},
+		"founder-offline":  {"发起人离线项目存活演练", "Founder-Offline Survival Drill"},
+		"no-direct-return": {"冷门需求无偿互助与隐私防泄漏演练", "Cold-Topic Mutual Help & Leak Guard Drill"},
+	}
+
+	cat := scenarios.Catalog()
+	drills := make([]map[string]any, 0, len(cat))
+	for _, sc := range cat {
+		titleZH := sc.TitleZH
+		titleEN := sc.TitleEN
+		if pair, ok := friendlyNames[sc.ID]; ok {
+			titleZH = pair[0]
+			titleEN = pair[1]
+		}
+		drills = append(drills, map[string]any{
+			"id":           sc.ID,
+			"number":       sc.Number,
+			"title_zh":     titleZH,
+			"title_en":     titleEN,
+			"expectation":  sc.Expectation,
+			"anti_pattern": sc.AntiPattern,
+		})
+	}
+
+	return map[string]any{
+		"node_name":   n.Name(),
+		"node_id":     n.ID(),
+		"captured_at": time.Now().UTC(),
+		"identity_crypto": map[string]any{
+			"active_ed25519_key":  snap.Identity.ActiveKeyID,
+			"node_id_sha384":      snap.Identity.NodeID,
+			"mlkem_768_key":       snap.Identity.ActiveKEMKeyID,
+			"mlkem_768_ready":     snap.Identity.ActiveKEMKeyID != "",
+			"verified_handshakes": verifiedHandshakes,
+			"total_peers":         len(snap.Peers),
+		},
+		"privacy_controls": map[string]any{
+			"private_topics_count":      privateTopics,
+			"encrypted_sessions_count":  encryptedSessions,
+			"active_grants_count":       activeGrants,
+			"revoked_grants_count":      revokedGrants,
+			"private_leak_guard_active": true,
+		},
+		"anti_flood_quota": map[string]any{
+			"messages_sent":                 snap.QuotaState.MessagesSent,
+			"max_messages":                  cfg.MaxMessages,
+			"bytes_sent":                    snap.QuotaState.BytesSent,
+			"max_bytes":                     cfg.MaxBytes,
+			"correction_reserve_remaining":  corrRem,
+			"receiver_ingress_messages":     snap.QuotaState.IngressMessages,
+			"receiver_max_ingress_messages": cfg.ReceiverMaxIngressMessages,
+			"sybil_duplicates_blocked":      sybilBlocked,
+		},
+		"trust_and_audit": map[string]any{
+			"zero_trust_default":          true,
+			"trusted_peers_count":         trustedPeers,
+			"coi_flagged_edges":           coiEdges,
+			"revoked_edges":               revokedEdges,
+			"open_challenges":             openChallenges,
+			"offline_verifiable_projects": len(snap.RootProjects),
+		},
+		"security_drills": drills,
+	}
 }

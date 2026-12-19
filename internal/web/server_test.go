@@ -573,3 +573,125 @@ func TestWorkbenchAuditsDraftsTopicsScreenTrustAndProjects(t *testing.T) {
 		t.Fatalf("POST /api/mesh/projects/fork status = %d: %s", forkRec.Code, forkRec.Body.String())
 	}
 }
+
+func TestOwnedNodesTopicBudgetsDigestAndSecurityOverview(t *testing.T) {
+	srv := newTestServer(t)
+
+	// 1. Verify owned_by_me, topic_budgets, and today_digest on GET /api/mesh/state
+	stRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/mesh/state", nil)
+	if stRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/mesh/state status = %d", stRec.Code)
+	}
+	var meshState web.MeshStateResponse
+	if err := json.Unmarshal(stRec.Body.Bytes(), &meshState); err != nil {
+		t.Fatalf("decode mesh state: %v", err)
+	}
+	ownedMap := make(map[string]bool)
+	var atlasView *web.PlaygroundNodeView
+	for i := range meshState.Nodes {
+		n := &meshState.Nodes[i]
+		ownedMap[n.Label] = n.OwnedByMe
+		if n.Label == "atlas" {
+			atlasView = n
+		}
+	}
+	if !ownedMap["atlas"] || !ownedMap["nova"] || ownedMap["solaris"] || ownedMap["meridian"] || ownedMap["sybil-x"] {
+		t.Fatalf("unexpected owned_by_me defaults: %+v", ownedMap)
+	}
+	if atlasView == nil || len(atlasView.TopicBudgets) < 2 {
+		t.Fatalf("expected seeded topic_budgets on atlas, got %+v", atlasView)
+	}
+	if atlasView.TodayDigest.HeadlineZH == "" || len(atlasView.TodayDigest.VerifiedConclusions) == 0 {
+		t.Fatalf("expected populated today_digest on atlas, got %+v", atlasView.TodayDigest)
+	}
+
+	// 2. Spawned node must have owned_by_me = true
+	spawnRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/nodes", map[string]any{
+		"name":          "orion",
+		"public_topics": []string{"Agent Safety"},
+	})
+	if spawnRec.Code != http.StatusOK {
+		t.Fatalf("spawn orion failed: %d %s", spawnRec.Code, spawnRec.Body.String())
+	}
+
+	// 3. Add topic with custom budget_count and update budget via POST /api/mesh/topics/budget
+	addRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/topics", map[string]any{
+		"node":         "atlas",
+		"title":        "Consensus Latency Watch",
+		"kind":         "observation",
+		"visibility":   "public",
+		"description":  "Tracking p99 verification latency",
+		"budget_count": 15,
+	})
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/topics status = %d: %s", addRec.Code, addRec.Body.String())
+	}
+	var addResp struct {
+		Topic struct {
+			TopicID string `json:"topic_id"`
+		} `json:"topic"`
+		Budget web.TopicBudget `json:"budget"`
+	}
+	_ = json.Unmarshal(addRec.Body.Bytes(), &addResp)
+	if addResp.Budget.BudgetCount != 15 {
+		t.Fatalf("expected budget_count=15, got %d", addResp.Budget.BudgetCount)
+	}
+
+	updRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/topics/budget", map[string]any{
+		"node":         "atlas",
+		"topic_id":     addResp.Topic.TopicID,
+		"budget_count": 25,
+	})
+	if updRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/topics/budget status = %d: %s", updRec.Code, updRec.Body.String())
+	}
+	var updResp struct {
+		Budget web.TopicBudget `json:"budget"`
+	}
+	_ = json.Unmarshal(updRec.Body.Bytes(), &updResp)
+	if updResp.Budget.BudgetCount != 25 {
+		t.Fatalf("expected updated budget_count=25, got %d", updResp.Budget.BudgetCount)
+	}
+
+	// 4. GET /api/workbench/digest?node=atlas
+	digRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/workbench/digest?node=atlas", nil)
+	if digRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/workbench/digest status = %d: %s", digRec.Code, digRec.Body.String())
+	}
+	var digest web.TodayDigest
+	if err := json.Unmarshal(digRec.Body.Bytes(), &digest); err != nil {
+		t.Fatalf("decode digest: %v", err)
+	}
+	if digest.NodeName != "atlas" || digest.HeadlineZH == "" || digest.HeadlineEN == "" {
+		t.Fatalf("unexpected digest: %+v", digest)
+	}
+
+	// 5. GET /api/security/overview?node=atlas
+	secRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/security/overview?node=atlas", nil)
+	if secRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/security/overview status = %d: %s", secRec.Code, secRec.Body.String())
+	}
+	var secResp struct {
+		NodeName        string           `json:"node_name"`
+		IdentityCrypto  map[string]any   `json:"identity_crypto"`
+		PrivacyControls map[string]any   `json:"privacy_controls"`
+		AntiFloodQuota  map[string]any   `json:"anti_flood_quota"`
+		TrustAndAudit   map[string]any   `json:"trust_and_audit"`
+		SecurityDrills  []map[string]any `json:"security_drills"`
+	}
+	if err := json.Unmarshal(secRec.Body.Bytes(), &secResp); err != nil {
+		t.Fatalf("decode security overview: %v", err)
+	}
+	if secResp.NodeName != "atlas" || len(secResp.SecurityDrills) != 8 {
+		t.Fatalf("unexpected security overview: node=%s drills=%d", secResp.NodeName, len(secResp.SecurityDrills))
+	}
+	if secResp.IdentityCrypto["mlkem_768_ready"] != true {
+		t.Fatalf("expected mlkem_768_ready = true")
+	}
+	for _, d := range secResp.SecurityDrills {
+		titleZH, _ := d["title_zh"].(string)
+		if strings.Contains(titleZH, "17") || strings.Contains(titleZH, "§") {
+			t.Fatalf("security drill title should not contain spec-chapter jargon: %q", titleZH)
+		}
+	}
+}

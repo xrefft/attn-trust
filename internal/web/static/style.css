@@ -1454,3 +1454,133 @@ html, body {
     padding: 16px;
   }
 }
+
+/* ============================================================================
+   User-Centric Today Digest, Topic Budgets & Security Shield Cards
+   ============================================================================ */
+
+.digest-hero {
+  background: linear-gradient(135deg, var(--card) 0%, var(--surface-2) 100%);
+  border: 1px solid var(--amber-border);
+  border-radius: 11px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.digest-headline {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  margin: 6px 0 12px;
+  line-height: 1.45;
+}
+
+.digest-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.digest-col {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+
+.digest-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.digest-item {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12.5px;
+}
+
+.digest-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.topic-budget-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+
+.topic-budget-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inline-budget-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.inline-budget-input {
+  width: 64px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.shield-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.shield-card {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 15px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shield-card.ok {
+  border-top: 2px solid var(--jade);
+}
+
+.shield-card.warn {
+  border-top: 2px solid var(--amber);
+}
+
+.shield-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1180px) {
+  .digest-cols,
+  .shield-grid {
+    grid-template-columns: 1fr;
+  }
+}

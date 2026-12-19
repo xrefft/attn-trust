@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>attn-trust Workbench · 主权信任与注意力工作台</title>
+  <title>attn-trust · 个人信任与安全工作台</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,76 +15,60 @@
           <div class="brand-mark" aria-hidden="true">AT</div>
           <div class="brand-text">
             <div class="brand-title">attn-trust</div>
-            <div class="brand-sub" data-i18n="brandSub">Sovereign Node Workbench</div>
+            <div class="brand-sub" data-i18n="brandSub">个人信任与安全工作台</div>
           </div>
         </div>
-        <button id="btn-rail-toggle" class="rail-collapse-btn" type="button" title="Toggle Sidebar">◧</button>
+        <button id="btn-rail-toggle" class="rail-collapse-btn" type="button" title="收起 / 展开侧栏">◧</button>
       </div>
 
       <!-- Active Sovereign Node Switcher -->
       <div class="rail-node-section">
         <div class="rail-section-label">
-          <span data-i18n="sovereignNodes">Sovereign Nodes</span>
+          <span data-i18n="myNodesLabel">我的节点与网络</span>
           <span id="rail-node-count" class="mono">0/0</span>
         </div>
         <div id="rail-node-list" class="node-switcher-list" role="listbox" aria-label="Active Sovereign Node"></div>
         <button id="btn-open-spawn" class="btn-spawn-node" type="button">
           <span>＋</span>
-          <span class="btn-spawn-text" data-i18n="spawnNode">Spawn Node</span>
+          <span class="btn-spawn-text" data-i18n="spawnNode">发起新节点</span>
         </button>
       </div>
 
-      <!-- Grouped Navigation Sections -->
+      <!-- Streamlined 5-Workspace Navigation -->
       <nav class="rail-nav" role="navigation">
-        <div class="nav-group-label" data-i18n="grpLocal">Local Reality</div>
-        <button class="nav-item active" data-view="overview" type="button">
+        <div class="nav-group-label" data-i18n="grpWorkspace">工作台</div>
+        <button class="nav-item active" data-view="today" type="button">
           <span class="nav-icon">◈</span>
-          <span class="nav-label" data-i18n="navOverview">Overview &amp; Mesh</span>
-          <span class="nav-count" id="nc-overview"></span>
+          <span class="nav-label" data-i18n="navToday">今日总览</span>
+          <span class="nav-count" id="nc-today"></span>
         </button>
-        <button class="nav-item" data-view="inbox" type="button">
+        <button class="nav-item" data-view="topics" type="button">
           <span class="nav-icon">▤</span>
-          <span class="nav-label" data-i18n="navInbox">Inbox &amp; Screener</span>
-          <span class="nav-count" id="nc-inbox">0</span>
+          <span class="nav-label" data-i18n="navTopics">主题与预算</span>
+          <span class="nav-count" id="nc-topics">0</span>
         </button>
-        <button class="nav-item" data-view="propagation" type="button">
-          <span class="nav-icon">↗</span>
-          <span class="nav-label" data-i18n="navPropagation">Propagation &amp; Drafts</span>
-          <span class="nav-count" id="nc-drafts">0</span>
+        <button class="nav-item" data-view="nodes" type="button">
+          <span class="nav-icon">⬡</span>
+          <span class="nav-label" data-i18n="navNodes">节点与信任</span>
+          <span class="nav-count" id="nc-nodes">0</span>
         </button>
-
-        <div class="nav-group-label" data-i18n="grpEpistemic">Evidence &amp; Governance</div>
         <button class="nav-item" data-view="sessions" type="button">
           <span class="nav-icon">◫</span>
-          <span class="nav-label" data-i18n="navSessions">Sessions &amp; Privacy</span>
+          <span class="nav-label" data-i18n="navSessions">会话与异议</span>
           <span class="nav-count" id="nc-sessions">0</span>
         </button>
-        <button class="nav-item" data-view="audits" type="button">
-          <span class="nav-icon">⚖</span>
-          <span class="nav-label" data-i18n="navAudits">Audits &amp; Challenges</span>
-          <span class="nav-count" id="nc-challenges">0</span>
-        </button>
-        <button class="nav-item" data-view="governance" type="button">
-          <span class="nav-icon">⬡</span>
-          <span class="nav-label" data-i18n="navGovernance">Governance &amp; Projects</span>
-          <span class="nav-count" id="nc-projects">0</span>
-        </button>
 
-        <div class="nav-group-label" data-i18n="grpLab">Verification Lab</div>
-        <button class="nav-item" data-view="scenarios" type="button">
-          <span class="nav-icon">▷</span>
-          <span class="nav-label" data-i18n="navScenarios">Section 17 Lab</span>
-          <span class="nav-count" id="nc-scenarios">8</span>
-        </button>
-        <button class="nav-item" data-view="crypto" type="button">
+        <div class="nav-group-label" data-i18n="grpSecurity">安全与防护</div>
+        <button class="nav-item" data-view="security" type="button">
           <span class="nav-icon">⚿</span>
-          <span class="nav-label" data-i18n="navCrypto">Crypto &amp; Hypotheses</span>
+          <span class="nav-label" data-i18n="navSecurity">安全中心</span>
+          <span class="nav-count" id="nc-security">8</span>
         </button>
       </nav>
 
       <div class="rail-footer">
-        <span class="rail-footer-text">Pure Go · Offline</span>
-        <span id="rail-health-dot" class="status-dot" title="Mesh Health"></span>
+        <span class="rail-footer-text" data-i18n="offlineReady">纯本地运行 · 零外链</span>
+        <span id="rail-health-dot" class="status-dot" title="节点网络健康"></span>
       </div>
     </aside>
 
@@ -96,46 +80,44 @@
           <div class="active-node-pill" id="top-node-pill">
             <span id="top-node-dot" class="status-dot"></span>
             <span id="top-node-name" class="active-node-name">—</span>
+            <span id="top-node-owner" class="pill pill-amber hidden" style="padding:1px 6px;font-size:10px" data-i18n="mineTag">我发起</span>
             <span id="top-node-id" class="active-node-id mono">…</span>
-            <button id="btn-copy-node-id" class="copy-id-btn" type="button" title="Copy SHA-384 NodeID">⧉</button>
+            <button id="btn-copy-node-id" class="copy-id-btn" type="button" title="复制节点身份指纹">⧉</button>
           </div>
 
-          <div class="topbar-quotas" title="Daily Dual-Cap Propagation Quota (Spec §13)">
+          <div class="topbar-quotas" title="今日外发预算（条数与字节双上限）">
             <div class="mini-gauge">
-              <span class="mini-gauge-label" data-i18n="msgsShort">Msgs</span>
+              <span class="mini-gauge-label" data-i18n="msgsShort">今日次数</span>
               <div class="mini-track"><div id="top-q-msg-fill" class="mini-fill" style="width:0%"></div></div>
               <span id="top-q-msg-val" class="mini-val mono">0/0</span>
             </div>
             <div class="mini-gauge">
-              <span class="mini-gauge-label" data-i18n="bytesShort">Bytes</span>
+              <span class="mini-gauge-label" data-i18n="bytesShort">今日流量</span>
               <div class="mini-track"><div id="top-q-byte-fill" class="mini-fill" style="width:0%"></div></div>
               <span id="top-q-byte-val" class="mini-val mono">0/0 KB</span>
             </div>
-            <span id="top-q-reserve" class="reserve-pill mono">Corr Res: 0</span>
+            <span id="top-q-reserve" class="reserve-pill mono">纠错预留: 0</span>
           </div>
         </div>
 
         <div class="topbar-right">
           <button id="btn-open-cmd" class="cmd-trigger" type="button">
-            <span data-i18n="quickCmd">Command</span>
+            <span data-i18n="quickCmd">快捷命令</span>
             <span class="kbd">⌘K</span>
           </button>
-          <button id="btn-lang-toggle" class="btn btn-sm btn-ghost" type="button" title="Switch Language">中文</button>
-          <button id="btn-theme-toggle" class="btn btn-sm btn-ghost" type="button" title="Toggle Obsidian / Ivory Theme">☀ Ivory</button>
-          <button id="btn-reset-mesh" class="btn btn-sm btn-danger" type="button" data-i18n="resetMesh">Reset Mesh</button>
+          <button id="btn-lang-toggle" class="btn btn-sm btn-ghost" type="button" title="切换中英文">EN</button>
+          <button id="btn-theme-toggle" class="btn btn-sm btn-ghost" type="button" title="切换深色 / 象牙浅色">☀ 浅色</button>
+          <button id="btn-reset-mesh" class="btn btn-sm btn-danger" type="button" data-i18n="resetMesh">重置环境</button>
         </div>
       </header>
 
-      <!-- MAIN VIEWPORT -->
+      <!-- MAIN VIEWPORT (5 User-Centric Workspaces) -->
       <main id="viewport" class="viewport">
-        <section id="view-overview" class="view-panel active"></section>
-        <section id="view-inbox" class="view-panel"></section>
-        <section id="view-propagation" class="view-panel"></section>
+        <section id="view-today" class="view-panel active"></section>
+        <section id="view-topics" class="view-panel"></section>
+        <section id="view-nodes" class="view-panel"></section>
         <section id="view-sessions" class="view-panel"></section>
-        <section id="view-audits" class="view-panel"></section>
-        <section id="view-governance" class="view-panel"></section>
-        <section id="view-scenarios" class="view-panel"></section>
-        <section id="view-crypto" class="view-panel"></section>
+        <section id="view-security" class="view-panel"></section>
       </main>
     </div>
   </div>
@@ -148,7 +130,7 @@
   <!-- COMMAND PALETTE (⌘K / Ctrl+K) -->
   <div id="cmd-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
     <div class="cmd-card">
-      <input id="cmd-input" class="cmd-input" type="text" placeholder="Jump to view, switch node, run scenarios…" autocomplete="off">
+      <input id="cmd-input" class="cmd-input" type="text" placeholder="搜索页面、切换节点、运行安全演练…" autocomplete="off">
       <div id="cmd-list" class="cmd-list"></div>
     </div>
   </div>

@@ -1,825 +1,771 @@
 /* ============================================================================
-   attn-trust Workbench — Views 5–8:
-   5. Audits & Challenges (ClaimAuditReport, Zero-Trust Challenge, Replies)
-   6. Governance & Projects (Attention Grants, Betrayal Blast-Radius, Root Projects & Forks)
-   7. Section 17 Lab (8 Live P2P Scenarios + Execution Traces)
-   8. Crypto & Hypotheses (Ed25519 + ML-KEM-768 + AES-256-GCM + Section 18)
+   attn-trust Workbench — Sessions & Disputes + Unified Security Center
+   User-centric 5-workspace architecture · Zero external dependencies
    ============================================================================ */
 
 (() => {
   "use strict";
 
-  const WB = window.WB;
-  const {
-    state, $, bi, esc, shortID, fmtBytes, fmtTime, toast, api,
-    getNodes, getActiveNode, nodeDisplayName, nodeNameByID,
-    getNodeGrants, getAllSessions, getAllChallenges, getAllRootProjects,
-    refreshMesh,
-  } = WB;
+  const WBViews = (window.WBViews = window.WBViews || {});
 
-  // ==========================================================================
-  // VIEW 5: AUDITS & CHALLENGES (主张审查与异议台)
-  // ==========================================================================
-  window.WBViews.register("audits", () => {
-    const el = $("#view-audits");
+  function W() {
+    return window.WB;
+  }
+
+  function splitCSV(v) {
+    return String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
+  }
+
+  /* ==========================================================================
+     VIEW 4: SESSIONS & DISPUTES (会话与异议)
+     ========================================================================== */
+  function renderSessions() {
+    const wb = W();
+    const {
+      state, bi, esc, shortID, api, toast, refreshMesh,
+      getNodes, getActiveNode, nodeDisplayName, nodeNameByID,
+      getNodeTopicBudgets, getAllSessions, getAllChallenges,
+    } = wb;
+
+    const host = document.getElementById("view-sessions");
     const active = getActiveNode();
-    if (!el || !active) return;
+    if (!host || !active) return;
 
+    const activeName = nodeDisplayName(active);
+    const nodes = getNodes();
+    const peers = nodes.filter((n) => n.node_id !== active.node_id);
+    const budgets = getNodeTopicBudgets(active);
     const sessions = getAllSessions();
     const challenges = getAllChallenges();
-    if (!state.auditTargetID && sessions.length) {
-      state.auditTargetID = sessions[0].session_id;
+
+    const auditTargets = [];
+    sessions.forEach((s) => {
+      auditTargets.push({ id: s.session_id, label: `[Session] ${s.title}` });
+      (s.claims || []).forEach((c) => {
+        auditTargets.push({ id: c.claim_id, label: `[Claim] ${c.statement.slice(0, 48)}` });
+      });
+    });
+    if (!state.auditTargetID && auditTargets.length) {
+      state.auditTargetID = auditTargets[0].id;
     }
 
-    const rep = state.auditReport;
-    const verdictPill = (v) => {
-      if (!v) return `<span class="pill">—</span>`;
-      const s = String(v);
-      if (s.includes("challenged") || s.includes("concern") || s.includes("retracted")) {
-        return `<span class="pill pill-coral mono">${esc(s)}</span>`;
-      }
-      if (s.includes("verified") || s.includes("independent")) {
-        return `<span class="pill pill-jade mono">${esc(s)}</span>`;
-      }
-      return `<span class="pill pill-amber mono">${esc(s)}</span>`;
-    };
-
-    el.innerHTML = `
+    host.innerHTML = `
       <div class="view-header">
         <div>
-          <h2 class="view-title">${bi("Claim Audits & Zero-Trust Challenges", "主张审查与零信任异议台 (§4 / §5 / §14)")}</h2>
-          <p class="view-desc">${bi(
-            `Auditing from "${nodeDisplayName(active)}"'s sovereign perspective. Explicitly separates "no issues found in inspected subset" from "sufficient evidence to rule out concern".`,
-            `以「${nodeDisplayName(active)}」为主权审查视角，显式区分「已查范围未发现问题」与「足够证据排除风险」，并支持零信任新人免作者许可提交质询与多方回复。`
-          )}</p>
+          <h1 class="view-title">${bi("Sessions & Disputes", "会话与异议")} · ${esc(activeName)}</h1>
+          <p class="view-desc">${bi("Publish signed sessions with Human / Model / Harness attribution and optional AES-256-GCM private notes, run ClaimAuditReport, and file or reply to zero-trust challenges.", "发布带有人类/模型/执行框架三元归属与可选 AES-256-GCM 私密备注的签名会话，独立核查任意主张，并发起或回应零信任质询。")}</p>
         </div>
       </div>
 
       <div class="grid-main-side">
         <div class="stack">
-          <!-- Audit Runner -->
           <div class="card">
             <div class="card-header">
               <div>
-                <h3 class="card-title">${bi("Run ClaimAuditReport", "运行主张深度审查")}</h3>
-                <p class="card-sub">${bi("Aggregates original claims, AI/human attribution, coverage gaps, and witness-discovered challenges.", "聚合原始主张、人机边界、覆盖缺口（如 cherry-picking / 隐私截断）以及见证节点保存的质询。")}</p>
+                <h2 class="card-title">${bi("Publish Signed Session", "发布签名会话与归属声明")}</h2>
+                <p class="card-sub">${bi("Clearly separate human decisions, model suggestions, and harness actions; attach an encrypted private note if needed.", "明确区分人类决策、模型建议与执行器动作；如需保护敏感细节可附加 AES-256-GCM 加密私密备注。")}</p>
               </div>
             </div>
-            <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px">
-              <div class="field" style="flex:1;margin:0">
-                <label>${bi("Target Session / Claim", "审查目标会话")}</label>
-                <select id="aud-target-sel">
-                  ${sessions.map((s) => `<option value="${esc(s.session_id)}" ${s.session_id === state.auditTargetID ? "selected" : ""}>${esc(s.title)} (${esc(s.session_id)})</option>`).join("")}
-                </select>
-              </div>
-              <button class="btn btn-primary" id="btn-run-audit" type="button">⚖ ${bi("Run Audit", "执行审查")}</button>
-            </div>
-
-            ${rep ? `
-              <div class="callout ${rep.sufficient_to_rule_out_concern ? "callout-jade" : "callout-amber"}" style="margin-bottom:12px">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <strong>${bi("Epistemic Verdict", "认识论裁定")}</strong>
-                  ${verdictPill(rep.verdict)}
+            <form id="form-publish-session">
+              <div class="form-grid">
+                <div class="field">
+                  <label>${bi("Session Title", "会话标题")}</label>
+                  <input type="text" name="title" placeholder="${bi("e.g., Independent Reproducibility Check", "例如：独立复现核验报告")}" required>
                 </div>
-                <div style="margin-top:5px;font-size:12.5px">${esc(rep.verdict_explanation || "")}</div>
-                <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:6px">
-                  no_issues_in_inspected_subset=${rep.no_issues_in_inspected_subset} ·
-                  sufficient_to_rule_out_concern=${rep.sufficient_to_rule_out_concern} ·
-                  zero_trust_challengers=${rep.zero_trust_challenger_count || 0} ·
-                  open=${rep.open_challenge_count || 0}
+                <div class="field">
+                  <label>${bi("Topic", "关联主题")}</label>
+                  <select name="topic">
+                    ${budgets.length ? budgets.map((tb) => `<option value="${esc(tb.topic_id)}">${esc(tb.topic_title)}</option>`).join("") : `<option value="general">general</option>`}
+                  </select>
                 </div>
               </div>
-
-              <div class="grid-2" style="gap:10px">
-                <div class="callout">
-                  <div class="callout-title">${bi("Coverage Gaps (§4 / §8 / §9)", "覆盖缺口与局限性")}</div>
-                  <div class="mono" style="font-size:11.5px">
-                    Attempts: ${rep.coverage ? `${rep.coverage.shown_attempts}/${rep.coverage.total_attempts}` : "—"} ·
-                    Cherry-pick: ${rep.coverage && rep.coverage.cherry_picking_suspected ? "YES" : "no"} ·
-                    Private/Redacted: ${rep.coverage && rep.coverage.redacted_or_private ? "YES" : "no"}
-                  </div>
-                  ${rep.coverage && (rep.coverage.reasons_cannot_rule_out_concern || []).length ? `
-                    <ul style="margin:6px 0 0 16px;padding:0;font-size:12px;color:var(--ink-secondary)">
-                      ${rep.coverage.reasons_cannot_rule_out_concern.map((r) => `<li>${esc(r)}</li>`).join("")}
-                    </ul>
-                  ` : ""}
+              <div class="field">
+                <label>${bi("Summary", "结论摘要")}</label>
+                <input type="text" name="summary" placeholder="${bi("Key takeaway of this session…", "本次会话的核心结论…")}" required>
+              </div>
+              <div class="field">
+                <label>${bi("Verifiable Claim Statement", "可核验主张陈述")}</label>
+                <input type="text" name="claim_statement" placeholder="${bi("Falsifiable claim with clear scope…", "给出边界清晰、可被反例证伪的主张…")}" required>
+              </div>
+              <div class="form-grid-3">
+                <div class="field">
+                  <label>${bi("Human Decisions (CSV)", "人类决策（逗号分隔）")}</label>
+                  <input type="text" name="human_decisions" placeholder="${bi("Set threshold, approved test", "设定核验阈值, 审查边界")}">
                 </div>
-                <div class="callout">
-                  <div class="callout-title">${bi("AI / Human / Harness Boundary", "人机归属与不确定性边界")}</div>
-                  <div style="font-size:12px">
-                    <div><strong>Human:</strong> ${esc(((rep.attribution && rep.attribution.human_judgments) || []).join("; ") || "—")}</div>
-                    <div><strong>Uncertainty:</strong> ${esc(((rep.attribution && rep.attribution.uncertainty_bounds) || []).join("; ") || "—")}</div>
-                    <div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px">Unaudited harness actions: ${(rep.attribution && rep.attribution.unaudited_harness_actions) || 0}</div>
-                  </div>
+                <div class="field">
+                  <label>${bi("Model Suggestions (CSV)", "模型建议（逗号分隔）")}</label>
+                  <input type="text" name="model_suggestions" placeholder="${bi("Proposed edge cases", "提出边界反例")}">
+                </div>
+                <div class="field">
+                  <label>${bi("Harness Actions (CSV)", "执行器动作（逗号分隔）")}</label>
+                  <input type="text" name="harness_actions" placeholder="${bi("Ran benchmark suite", "执行自动化基准")}">
                 </div>
               </div>
-            ` : `<div class="empty-state">${bi("Pick a session above and click Run Audit to inspect its full epistemic report.", "请选择上方会话并点击「执行审查」查看完整认识论报告与覆盖缺口。")}</div>`}
+              <div class="form-grid">
+                <div class="field">
+                  <label>${bi("Uncertainty / Scope Limit", "不确定性与适用边界")}</label>
+                  <input type="text" name="uncertainty_note" placeholder="${bi("Where this might fail…", "尚未覆盖的场景或潜在局限…")}">
+                </div>
+                <div class="field">
+                  <label>${bi("Optional AES-256-GCM Private Note", "可选 AES-256-GCM 加密私密备注")}</label>
+                  <input type="text" name="private_note" placeholder="${bi("Encrypted at rest; grantable in Security Center", "本地加密存储，可在安全中心按需选择性披露")}">
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">${bi("Sign & Publish Session", "签名发布会话")}</button>
+              </div>
+            </form>
           </div>
 
-          <!-- Active Challenges & Threaded Replies -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">${bi("Signed Sessions", "已签署会话列表")} (${sessions.length})</h2>
+            </div>
+            <div class="stack">
+              ${sessions.length ? sessions.map((s) => {
+                const attr = s.attribution || {};
+                const env = s.privacy_envelope || {};
+                const hasPriv = Boolean(env.encrypted_payload);
+                const grants = env.disclosure_grants || [];
+                return `
+                  <div class="digest-item">
+                    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+                      <strong>${esc(s.title)}</strong>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap">
+                        <span class="pill pill-cobalt">${esc(nodeNameByID(s.declared_node_id))}</span>
+                        ${hasPriv ? `<span class="pill pill-amber">${bi("AES-256-GCM", "已加密备注")} (${grants.filter((g) => !g.revoked).length} ${bi("grants", "授权")})</span>` : ""}
+                        <button class="btn btn-xs btn-ghost" data-audit-id="${esc(s.session_id)}" type="button">${bi("Audit", "独立核查")}</button>
+                      </div>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px">${esc(s.summary || "")}</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                      <span class="pill pill-jade">Human: ${(attr.human_decisions || []).length}</span>
+                      <span class="pill pill-cobalt">Model: ${(attr.model_suggestions || []).length}</span>
+                      <span class="pill pill-amber">Harness: ${(attr.harness_actions || []).length}</span>
+                    </div>
+                    ${(s.claims || []).length ? `
+                      <div class="stack" style="margin-top:8px">
+                        ${s.claims.map((c) => `
+                          <div style="font-size:12px;padding:6px 8px;border-radius:6px;background:var(--surface-2);display:flex;justify-content:space-between;gap:8px;align-items:center">
+                            <span><strong>${bi("Claim", "主张")}:</strong> ${esc(c.statement)}</span>
+                            <button class="btn btn-xs btn-ghost" data-audit-id="${esc(c.claim_id)}" type="button">${bi("Audit Claim", "核查主张")}</button>
+                          </div>
+                        `).join("")}
+                      </div>
+                    ` : ""}
+                  </div>
+                `;
+              }).join("") : `<div class="empty-state">${bi("No sessions published yet.", "暂无已签署会话。")}</div>`}
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
           <div class="card">
             <div class="card-header">
               <div>
-                <h3 class="card-title">${bi("Challenges & Replies", "质询与多方回复线程")} (${challenges.length})</h3>
-                <p class="card-sub">${bi("Post a reply, counter-challenge, clarification, or retraction as", "以当前节点身份发表回复、反质询、澄清或撤回")}: <strong>${esc(nodeDisplayName(active))}</strong>.</p>
+                <h2 class="card-title">${bi("Claim Audit Report", "主张独立核查报告")}</h2>
+                <p class="card-sub">${bi("Discovers witness-held challenges and audits claim reliability from your node's perspective.", "从当前节点视角自动发现见证节点保存的异议并生成核查报告。")}</p>
               </div>
             </div>
-            ${challenges.length ? challenges.map((ch) => `
-              <div class="cluster-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                  <div>
-                    <span class="mono" style="font-weight:650">${esc(ch.challenge_id)}</span>
-                    <span class="pill pill-amber">${esc(ch.status)}</span>
-                    <span class="pill">target: ${esc(ch.target_id)}</span>
+            <div class="form-actions" style="margin-bottom:10px">
+              <select id="audit-target-select" style="flex:1;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--ink);border:1px solid var(--hairline-strong);font-size:12px">
+                ${auditTargets.map((at) => `<option value="${esc(at.id)}" ${at.id === state.auditTargetID ? "selected" : ""}>${esc(at.label)}</option>`).join("")}
+              </select>
+              <button class="btn btn-sm btn-primary" id="btn-run-audit" type="button">${bi("Run Audit", "运行核查")}</button>
+            </div>
+            ${state.auditReport ? (() => {
+              const rep = state.auditReport.audit || state.auditReport;
+              const chs = state.auditReport.challenges || [];
+              return `
+                <div class="callout ${chs.length ? "callout-amber" : "callout-jade"}">
+                  <div class="callout-title">${bi("Target", "核查目标")}: ${esc(shortID(state.auditReport.target_id, 18, 6))}</div>
+                  <div style="font-size:12px;margin-top:4px">
+                    ${bi("Verdict", "核查结论")}: <strong>${esc(rep.verdict || rep.status || "audited")}</strong> ·
+                    ${bi("Challenges Found", "发现异议")}: <strong>${chs.length}</strong>
                   </div>
-                  <span class="mono" style="font-size:11px;color:var(--muted)">by ${esc(nodeNameByID(ch.challenger_node_id))} (trust=${Number(ch.challenger_trust_at_filing || 0).toFixed(1)})</span>
+                  <pre class="code-block" style="margin-top:8px;max-height:200px;overflow:auto">${esc(JSON.stringify(rep, null, 2))}</pre>
                 </div>
-                <div style="font-weight:550;margin-bottom:4px">${esc(ch.challenged_premise)}</div>
-                <div style="font-size:12px;color:var(--muted);margin-bottom:8px">
-                  ${bi("Scope", "核查范围")}: ${esc(ch.checked_scope)} ·
-                  ${bi("Review Session", "核查会话")}: <span class="mono">${esc(ch.review_session_id)}</span>
+              `;
+            })() : `<div class="empty-state">${bi("Select a session or claim and click Run Audit.", "选择任意会话或主张后点击「运行核查」。")}</div>`}
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">${bi("File Zero-Trust Challenge", "发起零信任公开质询")}</h2>
+                <p class="card-sub">${bi("Even a 0.0-trust newcomer can file a signed challenge replicated to witness peers.", "即使初始信任为 0.0 的新节点，也可无需许可发起签名质询并同步至见证节点。")}</p>
+              </div>
+            </div>
+            <form id="form-challenge">
+              <div class="field">
+                <label>${bi("Target Session / Claim", "质询目标")}</label>
+                <select name="target_id">
+                  ${auditTargets.map((at) => `<option value="${esc(at.id)}">${esc(at.label)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>${bi("Challenged Premise", "质疑的前提或结论")}</label>
+                <input type="text" name="premise" placeholder="${bi("Which premise fails under counterexample?", "指出哪一前提在反例下不成立…")}" required>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label>${bi("Checked Scope", "已核查范围")}</label>
+                  <input type="text" name="checked_scope" placeholder="${bi("Datasets / commit / env", "已验证范围与环境")}" required>
                 </div>
-                ${(ch.replies || []).length ? `
-                  <div style="border-left:2px solid var(--hairline-strong);padding-left:10px;margin:8px 0">
-                    ${ch.replies.map((r) => `
-                      <div style="margin-bottom:6px;font-size:12px">
-                        <span class="pill pill-cobalt">${esc(r.kind)}</span>
-                        <strong>${esc(nodeNameByID(r.author_node_id))}</strong>:
-                        <span>${esc(r.body)}</span>
+                <div class="field">
+                  <label>${bi("Witness Peers", "见证节点")}</label>
+                  <div class="checkbox-pills">
+                    ${peers.slice(0, 3).map((p, i) => `
+                      <label class="check-pill">
+                        <input type="checkbox" name="witness_peers" value="${esc(nodeDisplayName(p))}" ${i === 0 ? "checked" : ""}>
+                        <span>${esc(nodeDisplayName(p))}</span>
+                      </label>
+                    `).join("")}
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label>${bi("Evidence Summary", "反例证据摘要")}</label>
+                <textarea name="evidence_summary" rows="2" placeholder="${bi("Reproducible counterexample details…", "可复现反例步骤或数据摘要…")}" required></textarea>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-sm btn-danger" type="submit">${bi("File Signed Challenge", "提交签名质询")}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">${bi("Active Challenges & Threaded Replies", "公开质询与讨论串")} (${challenges.length})</h2>
+        </div>
+        <div class="stack">
+          ${challenges.length ? challenges.map((ch) => {
+            const stCls = ch.status === "retracted" ? "pill-jade" : ch.status === "revised" ? "pill-cobalt" : "pill-coral";
+            const replies = ch.replies || [];
+            return `
+              <div class="digest-item">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+                  <div>
+                    <span class="pill ${stCls}">${esc(ch.status || "open")}</span>
+                    <strong style="margin-left:6px">${esc(ch.challenged_premise)}</strong>
+                  </div>
+                  <span class="mono" style="font-size:11px;color:var(--muted)">${bi("By", "发起人")}: ${esc(nodeNameByID(ch.challenger_node_id))} · ${bi("Target", "目标")}: ${esc(shortID(ch.target_id, 12, 4))}</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:4px">${esc(ch.evidence_summary || "")}</div>
+                ${replies.length ? `
+                  <div class="stack" style="margin-top:8px;padding-left:12px;border-left:2px solid var(--hairline-strong)">
+                    ${replies.map((rp) => `
+                      <div style="font-size:12px">
+                        <span class="pill pill-cobalt">${esc(rp.kind || "reply")}</span>
+                        <strong>${esc(nodeNameByID(rp.author_node_id))}</strong>: ${esc(rp.body)}
                       </div>
                     `).join("")}
                   </div>
                 ` : ""}
-                <form class="form-ch-reply" data-ch-id="${esc(ch.challenge_id)}" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-                  <select name="stance" style="width:128px;padding:5px 8px;border-radius:6px;border:1px solid var(--hairline-strong);background:var(--input-bg);color:var(--ink);font-size:12px">
-                    <option value="respond">respond (${bi("Respond", "回应")})</option>
-                    <option value="counter">counter (${bi("Counter", "反质询")})</option>
-                    <option value="clarify">clarify (${bi("Clarify", "澄清修订")})</option>
-                    <option value="retract">retract (${bi("Retract", "撤回")})</option>
+                <form class="inline-budget-form" data-reply-form="${esc(ch.challenge_id)}" style="margin-top:8px;flex-wrap:wrap">
+                  <select name="stance" style="padding:4px 6px;border-radius:6px;background:var(--input-bg);color:var(--ink);border:1px solid var(--hairline-strong);font-size:12px">
+                    <option value="respond">${bi("Respond", "回应")}</option>
+                    <option value="counter">${bi("Counter", "反驳")}</option>
+                    <option value="clarify">${bi("Clarify / Revise", "澄清修正")}</option>
+                    <option value="retract">${bi("Retract", "撤回异议")}</option>
                   </select>
-                  <input type="text" name="body" required placeholder="${bi("Write signed reply or counter-evidence…", "输入回复、补充证据或撤回说明…")}" style="flex:1;min-width:180px;padding:5px 9px;border-radius:6px;border:1px solid var(--hairline-strong);background:var(--input-bg);color:var(--ink);font-size:12px">
-                  <button class="btn btn-xs btn-cobalt" type="submit">${bi("Post Reply", "提交回复")}</button>
+                  <input type="text" name="body" placeholder="${bi("Write signed reply as", "以当前节点身份回复")} ${esc(activeName)}…" style="flex:1;min-width:200px;padding:4px 8px;font-size:12px" required>
+                  <button class="btn btn-xs btn-primary" type="submit">${bi("Post Reply", "提交回应")}</button>
                 </form>
               </div>
-            `).join("") : `<div class="empty-state"><strong>${bi("No challenges filed yet", "尚无质询记录")}</strong>${bi("Use the Zero-Trust Challenge form on the right to attach a signed counterexample without author permission.", "可在右侧以任意节点（即使 0.0 信任）免作者许可提交带反例的签名质询。")}</div>`}
-          </div>
-        </div>
-
-        <!-- Zero-Trust Challenge Filing Form -->
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">${bi("File Zero-Trust Challenge", "提交零信任签名质询 (§5 / §14)")}</h3>
-              <p class="card-sub">${bi("Filing as", "质询节点")}: <strong>${esc(nodeDisplayName(active))}</strong>. ${bi("Requires NO author permission; automatically attaches a review session and propagates to witness peers.", "无需原作者许可，自动创建核查会话并同步至见证对端。")}</p>
-            </div>
-          </div>
-          <form id="aud-challenge-form">
-            <div class="field">
-              <label>${bi("Target Session", "目标会话")}</label>
-              <select name="target_id">
-                ${sessions.map((s) => `<option value="${esc(s.session_id)}">${esc(s.title)} (${esc(nodeNameByID(s.declared_node_id))})</option>`).join("")}
-              </select>
-            </div>
-            <div class="field">
-              <label>${bi("Challenged Premise", "质疑的前提或结论")}</label>
-              <input type="text" name="premise" required value="Single-pass cosine deduplication preserves 99.4% of objections without polarity checks">
-            </div>
-            <div class="field">
-              <label>${bi("Checked Scope", "已核查范围")}</label>
-              <input type="text" name="checked_scope" value="Minimal pair counterexample under bilingual negation">
-            </div>
-            <div class="field">
-              <label>${bi("Reproducible Counterexample Evidence", "可复现反例证据")}</label>
-              <textarea name="evidence_summary" rows="3">Pair ("Method X succeeds" vs "Method X does NOT succeed") has cosine > 0.85 yet opposite conclusions; naive dedup collapses the rebuttal.</textarea>
-            </div>
-            <button type="submit" class="btn btn-primary" ${!active.online ? "disabled" : ""}>⚖ ${bi("Sign & Propagate Challenge", "签名并广播至见证节点")}</button>
-          </form>
+            `;
+          }).join("") : `<div class="empty-state">${bi("No challenges filed yet.", "当前暂无公开质询记录。")}</div>`}
         </div>
       </div>
     `;
 
-    async function doAudit() {
-      const targetID = $("#aud-target-sel", el).value;
+    const runAudit = async (targetID) => {
       if (!targetID) return;
       state.auditTargetID = targetID;
-      const { ok, data } = await api(`/api/mesh/audit?node=${encodeURIComponent(nodeDisplayName(active))}&target_id=${encodeURIComponent(targetID)}`);
-      if (!ok) { toast(data.error || "Audit failed", "err"); return; }
-      state.auditReport = data.audit;
-      window.WBViews.render("audits");
-    }
+      const { ok, data } = await api(`/api/mesh/audit?node=${encodeURIComponent(activeName)}&target_id=${encodeURIComponent(targetID)}`);
+      if (!ok) {
+        toast(data.error || bi("Audit failed", "核查失败"), "err");
+        return;
+      }
+      state.auditReport = data;
+      renderSessions();
+      toast(bi("Independent claim audit completed", "已完成独立主张核查"), "ok");
+    };
 
-    $("#btn-run-audit", el).addEventListener("click", doAudit);
+    host.querySelector("#btn-run-audit").addEventListener("click", () => {
+      runAudit(host.querySelector("#audit-target-select").value);
+    });
+    host.querySelectorAll("[data-audit-id]").forEach((btn) => {
+      btn.addEventListener("click", () => runAudit(btn.dataset.auditId));
+    });
 
-    $("#aud-challenge-form", el).addEventListener("submit", async (e) => {
+    host.querySelector("#form-publish-session").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const { ok, data } = await api("/api/mesh/sessions", {
+        method: "POST",
+        body: JSON.stringify({
+          node: activeName,
+          title: String(fd.get("title") || "").trim(),
+          topic: String(fd.get("topic") || "general"),
+          summary: String(fd.get("summary") || "").trim(),
+          claim_statement: String(fd.get("claim_statement") || "").trim(),
+          human_decisions: splitCSV(fd.get("human_decisions")),
+          model_suggestions: splitCSV(fd.get("model_suggestions")),
+          harness_actions: splitCSV(fd.get("harness_actions")),
+          uncertainty_note: String(fd.get("uncertainty_note") || "").trim(),
+          private_note: String(fd.get("private_note") || "").trim(),
+        }),
+      });
+      if (!ok) {
+        toast(data.error || bi("Publish failed", "发布失败"), "err");
+        return;
+      }
+      await refreshMesh(true);
+      toast(bi("Signed session published", "签名会话已发布"), "ok");
+    });
+
+    host.querySelector("#form-challenge").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const witnesses = Array.from(e.target.querySelectorAll("input[name=witness_peers]:checked")).map((el) => el.value);
       const { ok, data } = await api("/api/mesh/challenge", {
         method: "POST",
         body: JSON.stringify({
-          challenger: nodeDisplayName(active),
+          challenger: activeName,
           target_id: String(fd.get("target_id") || ""),
           target_kind: "session",
           premise: String(fd.get("premise") || "").trim(),
           checked_scope: String(fd.get("checked_scope") || "").trim(),
           evidence_summary: String(fd.get("evidence_summary") || "").trim(),
+          witness_peers: witnesses,
         }),
       });
-      if (!ok) { toast(data.error || "Challenge failed", "err"); return; }
+      if (!ok) {
+        toast(data.error || bi("Challenge failed", "发起质询失败"), "err");
+        return;
+      }
       await refreshMesh(true);
-      toast(bi(
-        `Challenge signed & preserved by ${(data.discovered_by_witnesses || []).length} witness peers`,
-        `零信任质询已签名，并由 ${(data.discovered_by_witnesses || []).length} 个见证节点留存`
-      ), "ok");
+      toast(bi("Signed zero-trust challenge filed & replicated to witnesses", "已发起零信任签名质询并同步至见证节点"), "warn");
     });
 
-    el.querySelectorAll(".form-ch-reply").forEach((form) => {
+    host.querySelectorAll("[data-reply-form]").forEach((form) => {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
         const { ok, data } = await api("/api/mesh/challenge/reply", {
           method: "POST",
           body: JSON.stringify({
-            node: nodeDisplayName(active),
-            challenge_id: form.dataset.chId,
+            node: activeName,
+            challenge_id: form.dataset.replyForm,
             stance: String(fd.get("stance") || "respond"),
             body: String(fd.get("body") || "").trim(),
           }),
         });
-        if (!ok) { toast(data.error || "Reply failed", "err"); return; }
+        if (!ok) {
+          toast(data.error || bi("Reply failed", "提交回应失败"), "err");
+          return;
+        }
         await refreshMesh(true);
-        toast(bi("Signed challenge reply posted", "质询回复已提交并同步至见证节点"), "ok");
+        toast(bi("Challenge reply posted", "已提交质询回应"), "ok");
       });
     });
-  });
+  }
 
-  // ==========================================================================
-  // VIEW 6: GOVERNANCE & PROJECTS (算力治理、背叛熔断与根项目)
-  // ==========================================================================
-  window.WBViews.register("governance", () => {
-    const el = $("#view-governance");
+  /* ==========================================================================
+     VIEW 5: SECURITY CENTER (安全中心)
+     ========================================================================== */
+  async function runCryptoDemo() {
+    const { state, api, toast, bi } = W();
+    const { ok, data } = await api("/api/crypto/demo", { method: "POST" });
+    if (!ok) {
+      toast(data.error || bi("Crypto test failed", "加密测试失败"), "err");
+      return;
+    }
+    state.cryptoResult = data;
+    renderSecurity();
+    toast(bi("Ed25519 + NIST FIPS 203 ML-KEM-768 + AES-256-GCM live test passed", "实时身份握手、ML-KEM-768 后量子封装与选择性披露测试全部通过"), "ok");
+  }
+
+  async function runAllDrills() {
+    const { state, api, toast, bi } = W();
+    toast(bi("Running all 8 security & resilience drills…", "正在运行全部 8 项安全与对抗演练…"), "ok");
+    const { ok, data } = await api("/api/scenarios/run-all", { method: "POST" });
+    if (!ok) {
+      toast(data.error || bi("Drills failed", "演练运行失败"), "err");
+      return;
+    }
+    (data.reports || []).forEach((rep) => {
+      if (rep && rep.id) state.scenarioReports[rep.id] = rep;
+    });
+    renderSecurity();
+    toast(bi(`Security drills completed: ${data.passed}/${data.total} passed`, `全部安全演练完成：${data.passed}/${data.total} 项通过`), data.failed ? "warn" : "ok");
+  }
+
+  async function runSingleDrill(id) {
+    const { state, api, toast, bi } = W();
+    const { ok, data } = await api(`/api/scenarios/${encodeURIComponent(id)}/run`, { method: "POST" });
+    if (!ok) {
+      toast(data.error || bi("Drill failed", "演练失败"), "err");
+      return;
+    }
+    state.scenarioReports[id] = data;
+    state.activeDrillDetail = id;
+    renderSecurity();
+    toast(bi(`Drill "${id}": ${data.passed ? "PASSED" : "FAILED"}`, `安全演练「${id}」：${data.passed ? "通过" : "未通过"}`), data.passed ? "ok" : "err");
+  }
+
+  function renderSecurity() {
+    const wb = W();
+    const {
+      state, bi, esc, shortID, fmtBytes, api, toast, refreshMesh, loadSecurityOverview,
+      getNodes, getActiveNode, nodeDisplayName, nodeNameByID, getAllSessions,
+    } = wb;
+
+    const host = document.getElementById("view-security");
     const active = getActiveNode();
-    if (!el || !active) return;
+    if (!host || !active) return;
 
-    const nodes = getNodes();
-    const peers = nodes.filter((n) => n.node_id !== active.node_id);
-    const grants = getNodeGrants(active);
-    const projects = getAllRootProjects();
-    const rb = active.resource_budget || {};
-    const lim = rb.limits || {};
-    const used = rb.used || {};
+    const activeName = nodeDisplayName(active);
+    const ov = state.securityOverview || {};
+    const idc = ov.identity_crypto || {};
+    const priv = ov.privacy_controls || {};
+    const flood = ov.anti_flood_quota || {};
+    const ta = ov.trust_and_audit || {};
+    const drills = Array.isArray(ov.security_drills) ? ov.security_drills : [];
+    const peers = getNodes().filter((n) => n.node_id !== active.node_id);
+    const encryptedSessions = getAllSessions().filter((s) => s.privacy_envelope && s.privacy_envelope.encrypted_payload);
 
-    el.innerHTML = `
+    const passedDrills = drills.filter((d) => state.scenarioReports[d.id] && state.scenarioReports[d.id].passed).length;
+    const msgPct = Math.min(100, Math.round(((flood.messages_sent || 0) / Math.max(1, flood.max_messages || 12)) * 100));
+    const bytePct = Math.min(100, Math.round(((flood.bytes_sent || 0) / Math.max(1, flood.max_bytes || 16384)) * 100));
+
+    host.innerHTML = `
       <div class="view-header">
         <div>
-          <h2 class="view-title">${bi("Resource Governance, Betrayal Blast-Radius & Root Projects", "算力治理、背叛熔断与根项目 (§10 / §12 / §15)")}</h2>
-          <p class="view-desc">${bi(
-            `Acting as "${nodeDisplayName(active)}". Grant granular capabilities with non-endorsement risk-investigation guards, trigger betrayal re-audits, and fork founder-independent Root Projects.`,
-            `以「${nodeDisplayName(active)}」身份执行细粒度算力授权（含 investigate_risk 非背书护栏）、信任背叛爆炸半径熔断、以及无创始人单点依赖的根项目与分支演进。`
-          )}</p>
+          <h1 class="view-title">${bi("Security Center", "安全中心")} · ${esc(activeName)}</h1>
+          <p class="view-desc">${bi("All cryptographic identity, post-quantum key encapsulation, selective privacy disclosure, anti-flood quotas, trust circuit-breakers, and live resilience drills in one place.", "一站式掌控后量子加密握手、AES-256-GCM 隐私选择性披露、防刷屏双上限配额、背叛一键熔断与 8 项安全对抗演练。")}</p>
+        </div>
+        <div class="view-actions">
+          <button class="btn btn-sm btn-ghost" id="sec-btn-refresh" type="button">${bi("Refresh Status", "刷新状态")}</button>
+          <button class="btn btn-sm btn-primary" id="sec-btn-run-all" type="button">${bi("Run All 8 Security Drills", "一键运行全部 8 项安全演练")}</button>
         </div>
       </div>
 
-      <div class="grid-2" style="margin-bottom:16px">
-        <!-- Granular Attention & Resource Grants -->
-        <div class="card">
+      <div class="shield-grid">
+        <!-- SHIELD 1: Identity & Post-Quantum Crypto -->
+        <div class="card shield-card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">${bi("Granular Attention & Compute Grants (§12)", "细粒度注意力与算力授权 (§12)")}</h3>
-              <p class="card-sub">${bi("Budget", "预算")}: <span class="mono">${used.tokens || 0}/${lim.tokens || 1000000} tok · ${Math.round(used.gpu_seconds || 0)}/${Math.round(lim.gpu_seconds || 120)}s GPU · ${Math.round((rb.exploration_reserve_ratio || 0.15) * 100)}% ${bi("explore reserve", "新人探索预留")}</span></p>
+              <h2 class="card-title">1. ${bi("Identity & Post-Quantum Crypto", "身份与后量子加密")}</h2>
+              <p class="card-sub">${bi("Ed25519 signatures + NIST FIPS 203 ML-KEM-768 + SHA-384 fingerprint", "Ed25519 身份签名 + NIST FIPS 203 ML-KEM-768 后量子密钥封装 + SHA-384 指纹")}</p>
             </div>
+            <span class="pill ${idc.mlkem_768_ready ? "pill-jade" : "pill-amber"}">${idc.mlkem_768_ready ? "ML-KEM-768 Ready" : "Init"}</span>
           </div>
-
-          <form id="gov-grant-form">
-            <div class="form-grid">
-              <div class="field">
-                <label>${bi("Grantee Peer", "被授权节点")}</label>
-                <select name="grantee">
-                  ${peers.map((p) => `<option value="${esc(nodeDisplayName(p))}">${esc(nodeDisplayName(p))}</option>`).join("")}
-                </select>
+          <div class="shield-metrics">
+            <div><span style="color:var(--muted)">Ed25519 Key:</span> <span class="mono">${esc(shortID(idc.active_ed25519_key, 12, 4))}</span></div>
+            <div><span style="color:var(--muted)">ML-KEM-768:</span> <span class="mono">${esc(shortID(idc.mlkem_768_key, 12, 4))}</span></div>
+            <div><span style="color:var(--muted)">SHA-384 ID:</span> <span class="mono">${esc(shortID(idc.node_id_sha384 || active.node_id, 12, 6))}</span></div>
+            <div><span style="color:var(--muted)">${bi("Verified Handshakes", "已验证握手")}:</span> <strong class="mono">${idc.verified_handshakes || 0}/${idc.total_peers || 0}</strong></div>
+          </div>
+          <div class="form-actions" style="margin-top:10px">
+            <button class="btn btn-sm btn-cobalt" id="sec-btn-crypto" type="button">${bi("Run Live Crypto & Replay Test", "一键运行实时后量子加密测试")}</button>
+          </div>
+          ${state.cryptoResult ? (() => {
+            const cr = state.cryptoResult;
+            const sd = cr.selective_disclosure || {};
+            return `
+              <div class="callout callout-jade" style="margin-top:10px">
+                <div class="callout-title">${bi("Live Verification Passed", "实时加密验证全部通过")}</div>
+                <div class="mono" style="font-size:11.5px;margin-top:4px">
+                  Handshake: ${cr.handshake && cr.handshake.verified ? "OK" : "FAIL"} · Replay Blocked: ${cr.handshake && cr.handshake.replay_rejected ? "OK" : "FAIL"} ·
+                  ML-KEM-768 CT: ${cr.envelope ? cr.envelope.kem_ciphertext_bytes : 0}B · AES-256-GCM CT: ${cr.envelope ? cr.envelope.aes_ciphertext_bytes : 0}B<br>
+                  Valid Grant: ${sd.valid_grant && sd.valid_grant.passed ? "DECRYPTED" : "FAIL"} ·
+                  Wrong Scope: ${sd.unauthorized_scope && sd.unauthorized_scope.rejected ? "BLOCKED" : "FAIL"} ·
+                  Expired: ${sd.expired_grant && sd.expired_grant.rejected ? "BLOCKED" : "FAIL"} ·
+                  Revoked: ${sd.revoked_grant && sd.revoked_grant.rejected ? "BLOCKED" : "FAIL"}
+                </div>
               </div>
-              <div class="field">
-                <label>${bi("Capability", "细粒度权限")}</label>
-                <select name="capability">
-                  <option value="read_summary">read_summary</option>
-                  <option value="read_full_session">read_full_session</option>
-                  <option value="pin_root_project">pin_root_project</option>
-                  <option value="reproduce">reproduce</option>
-                  <option value="recommend">recommend</option>
-                  <option value="allocate_compute">allocate_compute (GPU)</option>
-                </select>
-              </div>
-            </div>
-            <div class="form-grid-3">
-              <div class="field">
-                <label>${bi("Purpose", "授权目的")}</label>
-                <select name="purpose" id="gov-purpose-sel">
-                  <option value="verify_claim">verify_claim</option>
-                  <option value="help_cold_topic">help_cold_topic</option>
-                  <option value="investigate_risk">investigate_risk (NO endorsement!)</option>
-                  <option value="reproduce">reproduce</option>
-                  <option value="collaborate">collaborate</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>${bi("Max Tokens", "Token 上限")}</label>
-                <input type="number" name="max_tokens" value="20000" min="0">
-              </div>
-              <div class="field">
-                <label>${bi("Max GPU (min)", "GPU 分钟上限")}</label>
-                <input type="number" name="max_gpu_minutes" value="1" min="0">
-              </div>
-            </div>
-            <div id="gov-risk-note" class="callout callout-amber hidden" style="margin-bottom:10px;font-size:12px">
-              ⚠ ${bi("Spec §12 Non-Endorsement Guard: investigate_risk forces counts_as_endorsement=false and never increases grantee trust.", "规范 §12 非背书护栏：选择 investigate_risk 时强制 counts_as_endorsement=false，绝不提升对方信任分。")}
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">✦ ${bi("Issue Attention Grant", "签发细粒度授权")}</button>
-          </form>
-
-          <div class="section-subhead">${bi("Active & Revoked Grants on", "当前节点授权列表：")} ${esc(nodeDisplayName(active))} (${grants.length})</div>
-          ${grants.length ? grants.map((g) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--hairline);border-radius:7px;margin-bottom:6px;font-size:12px">
-              <div>
-                <strong>${esc(nodeNameByID(g.grantee_node_id))}</strong>
-                <span class="pill pill-cobalt mono">${esc((g.capabilities || []).join(","))}</span>
-                <span class="pill">${esc(g.purpose)}</span>
-                ${!g.counts_as_endorsement ? `<span class="pill pill-amber">no-endorse</span>` : ""}
-                ${g.revoked ? `<span class="pill pill-coral">REVOKED</span>` : ""}
-              </div>
-              ${!g.revoked ? `<button class="btn btn-xs btn-danger btn-revoke-grant" data-id="${esc(g.grant_id)}" type="button">${bi("Revoke", "吊销")}</button>` : ""}
-            </div>
-          `).join("") : `<div style="font-size:12px;color:var(--muted)">${bi("No attention grants recorded on this node yet.", "该节点暂无算力或注意力授权记录。")}</div>`}
+            `;
+          })() : ""}
         </div>
 
-        <!-- Betrayal Blast-Radius Re-Audit -->
-        <div class="card">
+        <!-- SHIELD 2: Privacy & Selective Disclosure -->
+        <div class="card shield-card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">${bi("Trust Betrayal & Blast-Radius Re-Audit (§15)", "信任背叛与爆炸半径重审 (§15)")}</h3>
-              <p class="card-sub">${bi("Suspend direct + transitive trust edges for a betraying peer and list every past decision requiring re-audit.", "对发生利益冲突或背叛的对端立即熔断直接与传递信任边，并列出受影响的历史决策。")}</p>
+              <h2 class="card-title">2. ${bi("Privacy & Selective Disclosure", "隐私与选择性披露")}</h2>
+              <p class="card-sub">${bi("AES-256-GCM scoped disclosure grants + private-topic outbound leak guard", "AES-256-GCM 按字段选择性授权/吊销 + 本地私密主题防外发泄漏守卫")}</p>
             </div>
+            <span class="pill ${priv.private_leak_guard_active !== false ? "pill-jade" : "pill-coral"}">${bi("Leak Guard ON", "防泄漏开启")}</span>
           </div>
-          <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px">
-            <div class="field" style="flex:1;margin:0">
-              <label>${bi("Betraying Peer (evaluated by", "背叛对端（评估节点：")}${esc(nodeDisplayName(active))})</label>
-              <select id="gov-betrayer-sel">
-                ${peers.map((p) => `<option value="${esc(nodeDisplayName(p))}">${esc(nodeDisplayName(p))}</option>`).join("")}
+          <div class="shield-metrics">
+            <div><span style="color:var(--muted)">${bi("Private Topics", "私密主题")}:</span> <strong class="mono">${priv.private_topics_count || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Encrypted Sessions", "加密会话")}:</span> <strong class="mono">${priv.encrypted_sessions_count || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Active Grants", "生效披露授权")}:</span> <strong class="mono">${priv.active_grants_count || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Revoked Grants", "已吊销授权")}:</span> <strong class="mono">${priv.revoked_grants_count || 0}</strong></div>
+          </div>
+          ${encryptedSessions.length ? `
+            <form id="form-privacy-ctl" style="margin-top:10px;border-top:1px solid var(--hairline);padding-top:8px">
+              <div class="form-grid">
+                <div class="field">
+                  <label>${bi("Encrypted Session", "加密会话")}</label>
+                  <select name="session_id">
+                    ${encryptedSessions.map((s) => `<option value="${esc(s.session_id)}" data-owner="${esc(nodeNameByID(s.declared_node_id))}">${esc(s.title)} (${esc(nodeNameByID(s.declared_node_id))})</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>${bi("Peer", "目标节点")}</label>
+                  <select name="peer">
+                    ${peers.map((p) => `<option value="${esc(nodeDisplayName(p))}">${esc(nodeDisplayName(p))}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-xs btn-jade" id="btn-priv-grant" type="button">${bi("Grant Scope", "授予解密权")}</button>
+                <button class="btn btn-xs btn-cobalt" id="btn-priv-decrypt" type="button">${bi("Test Decrypt", "测试解密")}</button>
+                <button class="btn btn-xs btn-danger" id="btn-priv-revoke" type="button">${bi("Revoke Latest", "吊销最新授权")}</button>
+              </div>
+            </form>
+          ` : `<div style="font-size:12px;color:var(--muted);margin-top:8px">${bi("Publish a session with a private note in Sessions & Disputes to test live AES-256-GCM grants.", "在「会话与异议」中发布带私密备注的会话后，可在此实时测试授权、解密与吊销。")}</div>`}
+          ${state.lastDecryptResult ? `
+            <div class="callout ${state.lastDecryptResult.ok ? "callout-jade" : "callout-coral"}" style="margin-top:8px">
+              <div class="callout-title">${state.lastDecryptResult.ok ? bi("Decrypt Allowed", "验签解密成功") : bi("Decrypt Blocked", "解密被加密拒绝")}</div>
+              <div class="mono" style="font-size:11.5px">${esc(state.lastDecryptResult.detail)}</div>
+            </div>
+          ` : ""}
+        </div>
+
+        <!-- SHIELD 3: Anti-Flood & Dual-Cap Quotas -->
+        <div class="card shield-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">3. ${bi("Anti-Flood & Quota Defense", "防刷屏与配额防线")}</h2>
+              <p class="card-sub">${bi("Daily message + byte dual-cap, correction reserve, receiver flood cap, and local vector screener", "每日条数与字节双上限、纠错预留配额、接收端防洪阈值与本地向量去重")}</p>
+            </div>
+            <span class="pill pill-cobalt">${bi("Dual-Cap Active", "双上限生效")}</span>
+          </div>
+          <div class="quota-bar-block">
+            <div class="quota-bar-head"><span>${bi("Daily Uses", "今日外发次数")}</span><span class="mono">${flood.messages_sent || 0} / ${flood.max_messages || 12}</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${msgPct}%;background:${msgPct >= 75 ? "var(--coral)" : "var(--amber)"}"></div></div>
+          </div>
+          <div class="quota-bar-block" style="margin-top:8px">
+            <div class="quota-bar-head"><span>${bi("Daily Traffic", "今日外发流量")}</span><span class="mono">${fmtBytes(flood.bytes_sent || 0)} / ${fmtBytes(flood.max_bytes || 16384)}</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${bytePct}%;background:${bytePct >= 75 ? "var(--coral)" : "var(--jade)"}"></div></div>
+          </div>
+          <div class="shield-metrics" style="margin-top:10px">
+            <div><span style="color:var(--muted)">${bi("Correction Reserve", "纠错预留剩余")}:</span> <strong class="mono">${flood.correction_reserve_remaining || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Receiver Ingress", "接收防洪水位")}:</span> <strong class="mono">${flood.receiver_ingress_messages || 0}/${flood.receiver_max_ingress_messages || 30}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Sybil Blocked", "本地拦截刷屏")}:</span> <strong class="mono" style="color:var(--jade)">${flood.sybil_duplicates_blocked || 0}</strong></div>
+          </div>
+        </div>
+
+        <!-- SHIELD 4: Trust Circuit-Breaker & Audit -->
+        <div class="card shield-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">4. ${bi("Trust Circuit-Breaker & Audit", "信任熔断与审计")}</h2>
+              <p class="card-sub">${bi("One-click betrayal blast-radius revocation + witness challenges + offline root verification", "老伙伴背叛一键熔断与影响范围回溯 + 见证异议 + 根项目离线验签")}</p>
+            </div>
+            <span class="pill pill-jade">${bi("Zero-Trust Default", "默认零信任")}</span>
+          </div>
+          <div class="shield-metrics">
+            <div><span style="color:var(--muted)">${bi("Trusted Peers", "信任节点")}:</span> <strong class="mono">${ta.trusted_peers_count || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("COI Flagged", "利益冲突标记")}:</span> <strong class="mono">${ta.coi_flagged_edges || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Revoked Edges", "已熔断边")}:</span> <strong class="mono" style="color:var(--coral)">${ta.revoked_edges || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Offline Projects", "可离线验签项目")}:</span> <strong class="mono">${ta.offline_verifiable_projects || 0}</strong></div>
+          </div>
+          <form id="form-betrayal" style="margin-top:10px;border-top:1px solid var(--hairline);padding-top:8px">
+            <div style="display:flex;gap:8px;align-items:center">
+              <select name="betrayer" style="flex:1;padding:5px 8px;border-radius:6px;background:var(--input-bg);color:var(--ink);border:1px solid var(--hairline-strong);font-size:12px">
+                ${peers.map((p) => `<option value="${esc(nodeDisplayName(p))}">${bi("Trip circuit-breaker on", "一键熔断对端")}: ${esc(nodeDisplayName(p))}</option>`).join("")}
               </select>
+              <button class="btn btn-xs btn-danger" type="submit">${bi("Revoke & Trace", "立即熔断")}</button>
             </div>
-            <button class="btn btn-danger" id="btn-gov-betrayal" type="button">⚡ ${bi("Trigger Blast-Radius", "触发熔断重审")}</button>
-          </div>
+          </form>
           ${state.lastBetrayal ? `
-            <div class="callout callout-coral">
-              <div class="callout-title">${bi("Blast-Radius Report", "爆炸半径熔断报告")}: ${esc(state.lastBetrayal.evaluator_name)} → ${esc(state.lastBetrayal.betrayer_name)}</div>
-              <pre class="code-block" style="margin-top:6px;max-height:190px">${esc(JSON.stringify(state.lastBetrayal.report, null, 2))}</pre>
+            <div class="callout callout-coral" style="margin-top:8px">
+              <div class="callout-title">${bi("Circuit-Breaker Tripped", "熔断已触发")}</div>
+              <div class="mono" style="font-size:11.5px">${esc(JSON.stringify(state.lastBetrayal).slice(0, 260))}</div>
             </div>
-          ` : `<div class="empty-state">${bi("Select a peer and trigger betrayal to inspect suspended direct/transitive edges.", "选择一个对端触发背叛熔断，查看被吊销的直接/传递边及受影响决策。")}</div>`}
+          ` : ""}
         </div>
       </div>
 
-      <!-- Root Projects & Fork Explorer -->
+      <!-- 8 SAFETY & RESILIENCE DRILLS -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">${bi("Root Projects & Founder-Independent Fork Explorer (§10 / §16)", "根项目与去创始人分支浏览器 (§10 / §16)")}</h3>
-            <p class="card-sub">${bi("Shutting down a founder node never kills surviving branches — peers verify OriginProof offline.", "即使创始人节点彻底下线，已分叉分支仍可离线验证 OriginProof 并继续独立演进。")}</p>
+            <h2 class="card-title">${bi("Safety & Resilience Drills", "安全与对抗演练")} (${passedDrills}/${drills.length || 8})</h2>
+            <p class="card-sub">${bi("Run real end-to-end adversarial drills against live sovereign nodes to verify every security guarantee.", "在真实多节点网络上运行端到端对抗演练，逐项验证安全机制是否生效。")}</p>
           </div>
+          <button class="btn btn-sm btn-primary" id="sec-btn-run-all-2" type="button">${bi("Run All 8 Drills", "一键运行全部 8 项演练")}</button>
         </div>
-
-        <div class="grid-side-main">
-          <!-- Create Root Project Form -->
-          <form id="gov-create-proj" class="callout" style="margin:0">
-            <div class="callout-title" style="margin-bottom:8px">${bi("Create Root Project as", "以当前节点发起根项目：")} ${esc(nodeDisplayName(active))}</div>
-            <div class="field">
-              <label>${bi("Project Title", "根项目标题")}</label>
-              <input type="text" name="title" required placeholder="e.g. Open Anti-Sybil Benchmark">
-            </div>
-            <div class="field">
-              <label>${bi("Vision / Summary", "愿景与目标")}</label>
-              <textarea name="summary" rows="2" placeholder="Decentralized problem statement…"></textarea>
-            </div>
-            <div class="field">
-              <label>${bi("Open Questions (one per line)", "尚未解决的核心开放问题（每行一条）")}</label>
-              <textarea name="open_questions" rows="2">How to bound colluding relays without a global ledger?</textarea>
-            </div>
-            <div class="field">
-              <label>${bi("Founder Self-Challenges (one per line)", "创始人主动自我质疑（每行一条）")}</label>
-              <textarea name="self_challenges" rows="2">TF-IDF screening may underperform on cross-lingual paraphrases.</textarea>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">⬡ ${bi("Sign & Bootstrap Root Project", "签名并创建根项目")}</button>
-          </form>
-
-          <!-- Existing Root Projects List -->
-          <div class="stack">
-            ${projects.map((rp) => {
-              const founder = getNodes().find((n) => n.node_id === rp.founder_node_id);
-              const founderName = founder ? nodeDisplayName(founder) : shortID(rp.founder_node_id);
-              const founderOnline = founder ? founder.online : false;
-              return `
-                <div class="cluster-card" style="margin:0">
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                    <div>
-                      <strong style="font-size:14px">${esc(rp.title)}</strong>
-                      <div style="font-size:11.5px;color:var(--muted)">
-                        <span class="mono">${esc(rp.project_id)}</span> ·
-                        ${bi("Founder", "发起人")}: <strong>${esc(founderName)}</strong>
-                        ${founderOnline ? `<span class="pill pill-jade">online</span>` : `<span class="pill pill-coral">OFFLINE (OriginProof survives!)</span>`}
-                      </div>
-                    </div>
-                    ${founder && founder.online ? `
-                      <button class="btn btn-xs btn-danger btn-shutdown-founder" data-node="${esc(founderName)}" type="button">⏻ ${bi("Shutdown Founder", "下线发起人验证存活")}</button>
-                    ` : ""}
-                  </div>
-                  <div style="font-size:12.5px;margin-bottom:8px">${esc(rp.vision)}</div>
-                  ${(rp.open_questions || []).length ? `
-                    <div style="font-size:11.5px;color:var(--ink-secondary);margin-bottom:6px">
-                      <strong>${bi("Open Questions", "开放问题")}:</strong> ${rp.open_questions.map((q) => esc(q)).join(" · ")}
-                    </div>
-                  ` : ""}
-                  <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">
-                    <strong>${bi("Branches", "独立分支")} (${(rp.branches || []).length}):</strong>
-                    ${(rp.branches || []).map((b) => `<span class="pill pill-cobalt" style="margin:2px">${esc(b.title)} (${esc(nodeNameByID(b.maintainer_node_id))})</span>`).join(" ") || bi("None yet", "暂无")}
-                  </div>
-                  <form class="form-fork-proj" data-proj="${esc(rp.project_id)}" style="display:flex;gap:6px;flex-wrap:wrap">
-                    <input type="text" name="branch_title" required placeholder="${bi("New branch title…", "新独立分支标题…")}" style="flex:1;min-width:150px;padding:5px 8px;border-radius:6px;border:1px solid var(--hairline-strong);background:var(--input-bg);color:var(--ink);font-size:12px">
-                    <input type="text" name="changes" required placeholder="${bi("What changed…", "相对根项目的改动说明…")}" style="flex:1;min-width:160px;padding:5px 8px;border-radius:6px;border:1px solid var(--hairline-strong);background:var(--input-bg);color:var(--ink);font-size:12px">
-                    <button class="btn btn-xs btn-jade" type="submit">⑂ ${bi("Fork as", "分叉为")} ${esc(nodeDisplayName(active))}</button>
-                  </form>
-                </div>
-              `;
-            }).join("")}
-
-            ${state.lastShutdown && (state.lastShutdown.offline_origin_verification || []).length ? `
-              <div class="callout callout-jade">
-                <div class="callout-title">✓ ${bi("Offline OriginProof Verification After Founder Shutdown", "创始人离线后 OriginProof 离线校验结果")} (${esc(state.lastShutdown.name)} offline)</div>
-                ${state.lastShutdown.offline_origin_verification.map((v) => `
-                  <div class="mono" style="font-size:11.5px">
-                    verifier=${esc(v.verifier_node)} · project=${esc(v.project_id)} · valid=<strong>${v.valid}</strong> · branches=${v.branches}
-                  </div>
-                `).join("")}
-              </div>
-            ` : ""}
-          </div>
-        </div>
-      </div>
-    `;
-
-    const purposeSel = $("#gov-purpose-sel", el);
-    const riskNote = $("#gov-risk-note", el);
-    const syncRisk = () => riskNote.classList.toggle("hidden", purposeSel.value !== "investigate_risk");
-    purposeSel.addEventListener("change", syncRisk);
-    syncRisk();
-
-    $("#gov-grant-form", el).addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const { ok, data } = await api("/api/mesh/trust/grant", {
-        method: "POST",
-        body: JSON.stringify({
-          grantor: nodeDisplayName(active),
-          grantee: String(fd.get("grantee") || ""),
-          topic: "distributed-verification",
-          capability: String(fd.get("capability") || "read_summary"),
-          purpose: String(fd.get("purpose") || "verify_claim"),
-          max_tokens: Number(fd.get("max_tokens") || 0),
-          max_gpu_minutes: Number(fd.get("max_gpu_minutes") || 0),
-        }),
-      });
-      if (!ok) { toast(data.error || "Grant denied by trust threshold", "warn"); return; }
-      await refreshMesh(true);
-      toast(bi("Granular AttentionGrant issued", "已签发细粒度注意力/算力授权"), "ok");
-    });
-
-    el.querySelectorAll(".btn-revoke-grant").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const { ok, data } = await api("/api/mesh/trust/revoke", {
-          method: "POST",
-          body: JSON.stringify({ grantor: nodeDisplayName(active), grant_id: btn.dataset.id }),
-        });
-        if (!ok) { toast(data.error || "Revoke failed", "err"); return; }
-        await refreshMesh(true);
-        toast(bi("AttentionGrant revoked", "授权已吊销"), "warn");
-      });
-    });
-
-    $("#btn-gov-betrayal", el).addEventListener("click", async () => {
-      const betrayer = $("#gov-betrayer-sel", el).value;
-      const { ok, data } = await api("/api/mesh/betrayal", {
-        method: "POST",
-        body: JSON.stringify({ evaluator: nodeDisplayName(active), betrayer }),
-      });
-      if (!ok) { toast(data.error || "Betrayal trigger failed", "err"); return; }
-      state.lastBetrayal = data;
-      await refreshMesh(true);
-      toast(bi(`Betrayal blast-radius executed against ${betrayer}`, `已对 ${betrayer} 执行信任背叛爆炸半径熔断`), "warn");
-    });
-
-    $("#gov-create-proj", el).addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const lines = (v) => String(v || "").split("\n").map((s) => s.trim()).filter(Boolean);
-      const { ok, data } = await api("/api/mesh/projects", {
-        method: "POST",
-        body: JSON.stringify({
-          node: nodeDisplayName(active),
-          title: String(fd.get("title") || "").trim(),
-          summary: String(fd.get("summary") || "").trim(),
-          open_questions: lines(fd.get("open_questions")),
-          self_challenges: lines(fd.get("self_challenges")),
-        }),
-      });
-      if (!ok) { toast(data.error || "Create project failed", "err"); return; }
-      await refreshMesh(true);
-      toast(bi("Signed RootProject created & shared to peers", "根项目已签名创建并广播至对端"), "ok");
-    });
-
-    el.querySelectorAll(".form-fork-proj").forEach((form) => {
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const fd = new FormData(form);
-        const { ok, data } = await api("/api/mesh/projects/fork", {
-          method: "POST",
-          body: JSON.stringify({
-            node: nodeDisplayName(active),
-            project_id: form.dataset.proj,
-            branch_title: String(fd.get("branch_title") || "").trim(),
-            summary: String(fd.get("changes") || "").trim(),
-            changes: [String(fd.get("changes") || "").trim()],
-          }),
-        });
-        if (!ok) { toast(data.error || "Fork failed", "err"); return; }
-        await refreshMesh(true);
-        toast(bi("Forked independent branch with verified OriginProof", "已完成离线 OriginProof 校验并创建独立分支"), "ok");
-      });
-    });
-
-    el.querySelectorAll(".btn-shutdown-founder").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const { ok, data } = await api("/api/mesh/shutdown-node", {
-          method: "POST",
-          body: JSON.stringify({ node: btn.dataset.node }),
-        });
-        if (!ok) { toast(data.error || "Shutdown failed", "err"); return; }
-        state.lastShutdown = data;
-        await refreshMesh(true);
-        toast(bi(`Founder ${btn.dataset.node} offline — OriginProof verified on surviving peers`, `创始人 ${btn.dataset.node} 已离线，存活节点离线验证 OriginProof 成功`), "ok");
-      });
-    });
-  });
-
-  // ==========================================================================
-  // VIEW 7: SECTION 17 LAB (17 节 8 场景验证台)
-  // ==========================================================================
-  async function runAllScenarios() {
-    toast(bi("Running all 8 live P2P scenarios…", "正在并行运行全部 8 个真实 P2P 场景…"), "ok");
-    const { ok, data } = await api("/api/scenarios/run-all", { method: "POST" });
-    if (!ok) { toast(data.error || "Run all failed", "err"); return; }
-    (data.reports || []).forEach((r) => { state.scenarioReports[r.scenario_id] = r; });
-    if (data.reports && data.reports.length) state.activeScenarioDetail = data.reports[0].scenario_id;
-    window.WBViews.render("scenarios");
-    toast(bi(`Completed: ${data.passed}/${data.total} scenarios passed`, `全部运行完成：${data.passed}/${data.total} 场景通过`), data.failed ? "warn" : "ok");
-  }
-
-  window.WBViews.runAllScenarios = runAllScenarios;
-
-  window.WBViews.register("scenarios", () => {
-    const el = $("#view-scenarios");
-    if (!el) return;
-
-    const list = state.scenarios || [];
-    const passed = Object.values(state.scenarioReports).filter((r) => r && r.passed).length;
-    const ran = Object.keys(state.scenarioReports).length;
-    const detail = state.activeScenarioDetail ? state.scenarioReports[state.activeScenarioDetail] : null;
-
-    el.innerHTML = `
-      <div class="view-header">
-        <div>
-          <h2 class="view-title">${bi("Section 17 Live Verification Lab", "第 17 节 8 场景实测验证台")}</h2>
-          <p class="view-desc">${bi(
-            "Every scenario boots isolated sovereign HTTP P2P nodes, executes Ed25519 handshakes, and verifies both the positive expectation and the anti-pattern that must NOT occur.",
-            "每个场景都会启动真实隔离的 HTTP P2P 主权节点，执行 Ed25519 握手，并同时校验「期望看到的正向结果」与「必须避免的反例」。"
-          )}</p>
-        </div>
-        <div class="view-actions">
-          <span class="pill ${passed === list.length && ran > 0 ? "pill-jade" : "pill-amber"} mono">${passed}/${list.length} PASS</span>
-          <button class="btn btn-primary btn-sm" id="sc-btn-run-all" type="button">▷ ${bi("Run All 8 Scenarios", "一键运行全部 8 场景")}</button>
-        </div>
-      </div>
-
-      <div class="scenarios-grid" style="margin-bottom:16px">
-        ${list.map((sc) => {
-          const rep = state.scenarioReports[sc.id];
-          const cls = rep ? (rep.passed ? "passed" : "failed") : "";
-          const badge = rep
-            ? `<span class="pill ${rep.passed ? "pill-jade" : "pill-coral"}">${rep.passed ? "PASS" : "FAIL"}</span>`
-            : `<span class="pill">READY</span>`;
-          return `
-            <div class="scenario-card ${cls}">
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                  <span class="mono" style="font-size:11px;color:var(--muted)">SCENARIO #${sc.number}</span>
+        <div class="scenarios-grid">
+          ${drills.map((d) => {
+            const rep = state.scenarioReports[d.id];
+            const badge = rep
+              ? (rep.passed ? `<span class="pill pill-jade">${bi("PASS", "通过")}</span>` : `<span class="pill pill-coral">${bi("FAIL", "未通过")}</span>`)
+              : `<span class="pill pill-cobalt">${bi("Ready", "待演练")}</span>`;
+            const isOpen = state.activeDrillDetail === d.id && rep;
+            return `
+              <div class="scenario-card">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+                  <strong style="font-size:13px">${esc(bi(d.title_en, d.title_zh))}</strong>
                   ${badge}
                 </div>
-                <div style="font-weight:650;font-size:13.5px">${esc(state.lang === "zh" ? sc.title_zh : sc.title_en)}</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${esc(state.lang === "zh" ? sc.title_en : sc.title_zh)}</div>
-                <div style="font-size:12px;color:var(--ink-secondary)"><strong>✓</strong> ${esc(sc.expectation)}</div>
-                <div style="font-size:11.5px;color:var(--coral);margin-top:3px"><strong>✕</strong> ${esc(sc.anti_pattern)}</div>
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:5px">${esc(d.expectation || "")}</div>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:4px">${bi("Prevents", "防范")}: ${esc(d.anti_pattern || "")}</div>
+                <div class="form-actions" style="margin-top:10px">
+                  <button class="btn btn-xs btn-ghost" data-run-drill="${esc(d.id)}" type="button">${bi("Run Drill", "运行演练")}</button>
+                  ${rep ? `<button class="btn btn-xs btn-ghost" data-toggle-trace="${esc(d.id)}" type="button">${isOpen ? bi("Hide Trace", "收起详情") : bi("View Trace", "查看执行记录")}</button>` : ""}
+                </div>
+                ${isOpen ? `
+                  <pre class="code-block" style="margin-top:8px;max-height:180px;overflow:auto">${esc(JSON.stringify({ passed: rep.passed, duration_ms: rep.duration_ms, checks: rep.checks || rep.steps || rep.summary }, null, 2))}</pre>
+                ` : ""}
               </div>
-              <div style="display:flex;gap:6px;margin-top:6px">
-                <button class="btn btn-xs btn-cobalt btn-run-sc" data-id="${esc(sc.id)}" type="button">▷ ${bi("Run", "运行")}</button>
-                ${rep ? `<button class="btn btn-xs btn-ghost btn-view-sc" data-id="${esc(sc.id)}" type="button">${bi("Inspect Trace", "查看追踪")}</button>` : ""}
-              </div>
-            </div>
-          `;
-        }).join("")}
+            `;
+          }).join("")}
+        </div>
       </div>
 
-      ${detail ? `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">#${detail.number} ${esc(state.lang === "zh" ? (detail.title_zh || detail.title) : detail.title)}</h3>
-              <p class="card-sub">${esc(detail.summary)}</p>
+      <!-- COLLAPSIBLE HONEST BOUNDARIES -->
+      <details class="card">
+        <summary style="cursor:pointer;font-weight:600;font-size:13.5px;list-style:none;display:flex;justify-content:space-between;align-items:center">
+          <span>${bi("Honest Boundaries & Open Hypotheses (Click to Expand)", "诚实边界与待验证开放假设（点击展开）")}</span>
+          <span class="pill pill-amber">${bi("Falsifiable", "诚实声明")}</span>
+        </summary>
+        <div style="margin-top:10px">
+          ${state.hypotheses ? `
+            <p style="font-size:12.5px;color:var(--ink-secondary);margin-top:0">${esc(bi(state.hypotheses.honest_stance && state.hypotheses.honest_stance.en, state.hypotheses.honest_stance && state.hypotheses.honest_stance.zh))}</p>
+            <div class="stack">
+              ${(state.hypotheses.open_hypotheses || []).map((h) => `
+                <div class="digest-item">
+                  <strong>${esc(bi(h.title_en, h.title_zh))}</strong>
+                  <div style="font-size:12px;color:var(--muted);margin-top:3px">${esc(h.question || "")}</div>
+                </div>
+              `).join("")}
             </div>
-            <button class="btn btn-xs btn-ghost" id="sc-close-detail" type="button">✕ ${bi("Close", "收起")}</button>
-          </div>
-          <div class="grid-2" style="margin-bottom:12px">
-            <div class="callout callout-jade">
-              <div class="callout-title">${bi("Expected Outcome", "期望看到")}</div>
-              <div>${esc(detail.expected_outcome)}</div>
-            </div>
-            <div class="callout callout-coral">
-              <div class="callout-title">${bi("Anti-Pattern Checked", "必须避免的反例")}</div>
-              <div>${esc(detail.anti_pattern_checked)}</div>
-            </div>
-          </div>
-          <div class="table-wrap" style="margin-bottom:12px">
-            <table class="data-table">
-              <thead>
-                <tr><th>#</th><th>Actor</th><th>Action</th><th>Detail</th><th>Quota / Screen</th><th>Observed</th></tr>
-              </thead>
-              <tbody>
-                ${(detail.steps || []).map((st) => `
-                  <tr>
-                    <td class="mono">${st.step_number}</td>
-                    <td class="mono">${esc(shortID(st.actor_node_id, 10, 4))}</td>
-                    <td class="mono">${esc(st.action)}</td>
-                    <td>${esc(st.detail)}</td>
-                    <td class="mono" style="font-size:11px">${esc(st.quota_impact || "")} ${st.screen_decision ? `<span class="pill pill-cobalt">${esc(st.screen_decision)}</span>` : ""}</td>
-                    <td>${esc(st.observed_result)}</td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          </div>
-          <details>
-            <summary style="cursor:pointer;font-size:12px;color:var(--muted)">${bi("Inspect Raw Node Snapshots (JSON)", "查看原始节点状态快照 (JSON)")}</summary>
-            <pre class="code-block" style="margin-top:8px">${esc(JSON.stringify(detail.snapshots || [], null, 2))}</pre>
-          </details>
+          ` : `<div style="font-size:12px;color:var(--muted)">${bi("Loading honest boundary notes…", "正在加载诚实边界说明…")}</div>`}
         </div>
-      ` : ""}
+      </details>
     `;
 
-    $("#sc-btn-run-all", el).addEventListener("click", runAllScenarios);
-    el.querySelectorAll(".btn-run-sc").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        const { ok, data } = await api(`/api/scenarios/${encodeURIComponent(btn.dataset.id)}/run`, { method: "POST" });
-        btn.disabled = false;
-        if (!ok) { toast(data.error || "Scenario failed", "err"); return; }
-        state.scenarioReports[data.scenario_id] = data;
-        state.activeScenarioDetail = data.scenario_id;
-        window.WBViews.render("scenarios");
-        toast(`#${data.number}: ${data.passed ? "PASS" : "FAIL"}`, data.passed ? "ok" : "err");
-      });
-    });
-    el.querySelectorAll(".btn-view-sc").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeScenarioDetail = btn.dataset.id;
-        window.WBViews.render("scenarios");
-      });
-    });
-    const closeBtn = $("#sc-close-detail", el);
-    if (closeBtn) closeBtn.addEventListener("click", () => { state.activeScenarioDetail = null; window.WBViews.render("scenarios"); });
-  });
+    host.querySelector("#sec-btn-refresh").addEventListener("click", () => loadSecurityOverview(false));
+    host.querySelector("#sec-btn-run-all").addEventListener("click", runAllDrills);
+    host.querySelector("#sec-btn-run-all-2").addEventListener("click", runAllDrills);
+    host.querySelector("#sec-btn-crypto").addEventListener("click", runCryptoDemo);
 
-  // ==========================================================================
-  // VIEW 8: CRYPTO & HYPOTHESES (密码学实验室与待验证 §16 / §18)
-  // ==========================================================================
-  async function runCryptoDemo() {
-    const { ok, data } = await api("/api/crypto/demo", { method: "POST" });
-    if (!ok) { toast(data.error || "Crypto demo failed", "err"); return; }
-    state.cryptoResult = data;
-    window.WBViews.render("crypto");
-    toast(bi("Live Ed25519 + ML-KEM-768 + AES-256-GCM trace verified", "实时 Ed25519 + ML-KEM-768 + AES-256-GCM 验证完成"), "ok");
+    host.querySelectorAll("[data-run-drill]").forEach((btn) => {
+      btn.addEventListener("click", () => runSingleDrill(btn.dataset.runDrill));
+    });
+    host.querySelectorAll("[data-toggle-trace]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.toggleTrace;
+        state.activeDrillDetail = state.activeDrillDetail === id ? null : id;
+        renderSecurity();
+      });
+    });
+
+    const privForm = host.querySelector("#form-privacy-ctl");
+    if (privForm) {
+      const getPrivSelection = () => {
+        const sel = privForm.querySelector("[name=session_id]");
+        const opt = sel.options[sel.selectedIndex];
+        return {
+          session_id: sel.value,
+          owner_node: (opt && opt.dataset.owner) || activeName,
+          peer: privForm.querySelector("[name=peer]").value,
+        };
+      };
+
+      host.querySelector("#btn-priv-grant").addEventListener("click", async () => {
+        const p = getPrivSelection();
+        const { ok, data } = await api("/api/mesh/privacy/grant", {
+          method: "POST",
+          body: JSON.stringify({
+            owner_node: p.owner_node,
+            session_id: p.session_id,
+            grantee_node: p.peer,
+            scope: "private_note",
+            ttl_minutes: 60,
+          }),
+        });
+        if (!ok) {
+          toast(data.error || bi("Grant failed", "授权失败"), "err");
+          return;
+        }
+        await refreshMesh(true);
+        toast(bi(`Granted private_note scope to ${p.peer}`, `已向 ${p.peer} 授予 private_note 选择性解密权`), "ok");
+      });
+
+      host.querySelector("#btn-priv-decrypt").addEventListener("click", async () => {
+        const p = getPrivSelection();
+        const { ok, data } = await api("/api/mesh/privacy/decrypt", {
+          method: "POST",
+          body: JSON.stringify({
+            owner_node: p.owner_node,
+            session_id: p.session_id,
+            requester_node: p.peer,
+            scope: "private_note",
+          }),
+        });
+        state.lastDecryptResult = {
+          ok,
+          detail: ok ? JSON.stringify(data.disclosed || data.plaintext || data) : (data.error || "Cryptographically rejected"),
+        };
+        renderSecurity();
+      });
+
+      host.querySelector("#btn-priv-revoke").addEventListener("click", async () => {
+        const p = getPrivSelection();
+        const sess = encryptedSessions.find((s) => s.session_id === p.session_id);
+        const grants = (sess && sess.privacy_envelope && sess.privacy_envelope.disclosure_grants) || [];
+        const activeGrant = grants.find((g) => !g.revoked);
+        if (!activeGrant) {
+          toast(bi("No active disclosure grant to revoke", "该会话暂无可吊销的生效授权"), "warn");
+          return;
+        }
+        const { ok, data } = await api("/api/mesh/privacy/revoke", {
+          method: "POST",
+          body: JSON.stringify({
+            owner_node: p.owner_node,
+            session_id: p.session_id,
+            grant_id: activeGrant.grant_id,
+          }),
+        });
+        if (!ok) {
+          toast(data.error || bi("Revoke failed", "吊销失败"), "err");
+          return;
+        }
+        await refreshMesh(true);
+        toast(bi("Disclosure grant revoked; subsequent decrypts will fail", "已吊销解密授权，后续解密请求将被加密拒绝"), "warn");
+      });
+    }
+
+    host.querySelector("#form-betrayal").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const betrayer = String(fd.get("betrayer") || "");
+      const { ok, data } = await api("/api/mesh/betrayal", {
+        method: "POST",
+        body: JSON.stringify({ evaluator: activeName, betrayer }),
+      });
+      if (!ok) {
+        toast(data.error || bi("Circuit-breaker failed", "熔断失败"), "err");
+        return;
+      }
+      state.lastBetrayal = data;
+      await refreshMesh(true);
+      toast(bi(`Trust circuit-breaker tripped on "${betrayer}"`, `已一键熔断对「${betrayer}」的信任并标记影响范围`), "warn");
+    });
   }
 
-  window.WBViews.runCryptoDemo = runCryptoDemo;
-
-  window.WBViews.register("crypto", () => {
-    const el = $("#view-crypto");
-    if (!el) return;
-
-    const c = state.cryptoResult;
-    const h = state.hypotheses;
-
-    el.innerHTML = `
-      <div class="view-header">
-        <div>
-          <h2 class="view-title">${bi("Cryptography Lab & Section 18 Open Hypotheses", "密码学实验室与第 18 节待验证边界 (§16 / §18)")}</h2>
-          <p class="view-desc">${bi(
-            "100% Go stdlib Ed25519 + SHA-384 + NIST FIPS 203 ML-KEM-768 + AES-256-GCM selective disclosure, paired with our honest list of falsifiable open hypotheses.",
-            "100% Go 标准库实现的 Ed25519 + SHA-384 + NIST FIPS 203 ML-KEM-768 + AES-256-GCM 选择性披露实测，以及诚实保留的第 18 节「待验证」开放假设。"
-          )}</p>
-        </div>
-        <div class="view-actions">
-          <button class="btn btn-primary btn-sm" id="cr-btn-run" type="button">⚿ ${bi("Run Live PQC & AEAD Trace", "运行实时后量子密码学验证")}</button>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">${bi("Live Cryptographic & Post-Quantum Trace", "实时密码学与 NIST FIPS 203 ML-KEM-768 追踪")}</h3>
-          </div>
-        </div>
-        ${c ? `
-          <div class="grid-3">
-            <div class="callout callout-cobalt">
-              <div class="callout-title">1. Ed25519 Handshake &amp; Replay</div>
-              <div class="mono" style="font-size:12px">
-                Verified: <strong>${c.handshake.verified}</strong><br>
-                Replay Rejected: <strong>${c.handshake.replay_rejected}</strong><br>
-                Nonce: ${esc(c.handshake.nonce_preview)}
-              </div>
-            </div>
-            <div class="callout callout-amber">
-              <div class="callout-title">2. NIST FIPS 203 ML-KEM-768</div>
-              <div class="mono" style="font-size:12px">
-                EK Size: ${c.identities.kem_ek_bytes} B<br>
-                KEM CT: ${c.envelope.kem_ciphertext_bytes} B<br>
-                AES-GCM CT: ${c.envelope.aes_ciphertext_bytes} B<br>
-                SHA-384: ${esc(shortID(c.envelope.envelope_sha384, 14, 6))}
-              </div>
-            </div>
-            <div class="callout callout-jade">
-              <div class="callout-title">3. Selective Disclosure Checks</div>
-              <div class="mono" style="font-size:12px">
-                Valid Scope: <strong>${c.selective_disclosure.valid_grant.passed ? "PASS" : "FAIL"}</strong><br>
-                Wrong Scope Rejected: <strong>${c.selective_disclosure.unauthorized_scope.rejected}</strong><br>
-                Expired Rejected: <strong>${c.selective_disclosure.expired_grant.rejected}</strong><br>
-                Revoked Rejected: <strong>${c.selective_disclosure.revoked_grant.rejected}</strong>
-              </div>
-            </div>
-          </div>
-        ` : `<div class="empty-state">${bi("Click 'Run Live PQC & AEAD Trace' to generate ephemeral Ed25519 + ML-KEM-768 keys and execute all 4 selective-disclosure checks live.", "点击右上角按钮，实时生成临时 Ed25519 + ML-KEM-768 密钥对并运行全部 4 项选择性披露密码学校验。")}</div>`}
-      </div>
-
-      ${h ? `
-        <div class="callout callout-amber" style="margin-bottom:16px">
-          <div class="callout-title">${bi("Honest Engineering Stance (§18)", "诚实工程边界声明 (§18)")}</div>
-          <div>${esc(state.lang === "zh" ? h.honest_stance.zh : h.honest_stance.en)}</div>
-        </div>
-
-        <div class="grid-2" style="margin-bottom:16px">
-          <div class="card">
-            <h3 class="card-title" style="margin-bottom:10px">${bi("Open Hypotheses (待验证)", "开放假设与待验证问题 (§18)")}</h3>
-            ${(h.open_hypotheses || []).map((item) => `
-              <div style="padding:8px 0;border-bottom:1px solid var(--hairline)">
-                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-                  <strong>${esc(item.section)} · ${esc(state.lang === "zh" ? item.title_zh : item.title_en)}</strong>
-                  <span class="pill pill-amber mono">${esc(item.status)}</span>
-                </div>
-                <div style="font-size:12px;color:var(--muted);margin-top:3px">${esc(item.question)}</div>
-              </div>
-            `).join("")}
-          </div>
-
-          <div class="card">
-            <h3 class="card-title" style="margin-bottom:10px">${bi("Threat Model & Residual Risks", "威胁模型与残余风险")}</h3>
-            ${(h.threat_model_summary || []).map((tm) => `
-              <div style="padding:8px 0;border-bottom:1px solid var(--hairline);font-size:12px">
-                <strong style="color:var(--ink)">${esc(tm.threat)}</strong>
-                <div style="color:var(--jade);margin-top:2px">✓ ${esc(tm.mitigation)}</div>
-                <div style="color:var(--coral);margin-top:2px">⚠ ${esc(tm.residual)}</div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 class="card-title" style="margin-bottom:10px">${bi("Comparative Protocol References", "相关协议与文献对照")}</h3>
-          <div class="grid-3">
-            ${(h.comparative_references || []).map((ref) => `
-              <div class="callout">
-                <div style="font-weight:650;font-size:12.5px;margin-bottom:4px">${esc(ref.reference)}</div>
-                <div style="font-size:12px;color:var(--muted)">${esc(ref.question)}</div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      ` : ""}
-    `;
-
-    $("#cr-btn-run", el).addEventListener("click", runCryptoDemo);
-  });
+  WBViews.renderSessions = renderSessions;
+  WBViews.renderSecurity = renderSecurity;
+  WBViews.runAllDrills = runAllDrills;
+  WBViews.runCryptoDemo = runCryptoDemo;
 })();
