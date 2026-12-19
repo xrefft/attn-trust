@@ -22,6 +22,7 @@ import (
 	"github.com/xrefft/attn-trust/internal/model"
 	"github.com/xrefft/attn-trust/internal/node"
 	"github.com/xrefft/attn-trust/internal/scenarios"
+	"github.com/xrefft/attn-trust/internal/store"
 	"github.com/xrefft/attn-trust/internal/trust"
 )
 
@@ -39,11 +40,13 @@ type NodeRoleMeta struct {
 }
 
 // PlaygroundNodeView combines a node's live DetailedNodeSnapshot with its
-// playground role metadata and quota configuration.
+// playground role metadata, quota configuration, drafts, and attention grants.
 type PlaygroundNodeView struct {
 	node.DetailedNodeSnapshot
-	Role        NodeRoleMeta      `json:"role"`
-	QuotaConfig model.QuotaConfig `json:"quota_config"`
+	Role            NodeRoleMeta           `json:"role"`
+	QuotaConfig     model.QuotaConfig      `json:"quota_config"`
+	Drafts          []model.DraftMessage   `json:"drafts"`
+	AttentionGrants []model.AttentionGrant `json:"attention_grants"`
 }
 
 // MeshStateResponse is returned by GET /api/mesh/state and POST /api/mesh/reset.
@@ -58,19 +61,21 @@ type MeshStateResponse struct {
 // Server serves the embedded Web Studio UI and REST API backed by a live
 // 5-node sovereign HTTP P2P node.Mesh playground.
 type Server struct {
-	mu        sync.RWMutex
-	mesh      *node.Mesh
-	roleMeta  map[string]NodeRoleMeta
-	mux       *http.ServeMux
-	startedAt time.Time
+	mu          sync.RWMutex
+	mesh        *node.Mesh
+	roleMeta    map[string]NodeRoleMeta
+	sessionKeys map[string][]byte // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
+	mux         *http.ServeMux
+	startedAt   time.Time
 }
 
 // NewServer creates a Server and boots its live 5-node P2P playground mesh.
 func NewServer() (*Server, error) {
 	s := &Server{
-		roleMeta:  make(map[string]NodeRoleMeta),
-		mux:       http.NewServeMux(),
-		startedAt: time.Now().UTC(),
+		roleMeta:    make(map[string]NodeRoleMeta),
+		sessionKeys: make(map[string][]byte),
+		mux:         http.NewServeMux(),
+		startedAt:   time.Now().UTC(),
 	}
 	if err := s.initPlayground(); err != nil {
 		return nil, err
@@ -565,10 +570,54 @@ func (s *Server) initPlayground() error {
 		},
 	})
 
+	// Seed a few realistic live P2P messages so Inbox & Screener immediately show
+	// novel, Sybil deduplication, and opposite-polarity contradiction preservation.
+	sybilX := spawned["sybil-x"]
+	_, _ = solaris.SendMessage(model.PropagationMessage{
+		Kind:           model.MsgOriginal,
+		TopicID:        "topic-root-eval",
+		PayloadSummary: "Single-pass cosine deduplication is safe and reliable for preserving unique objections.",
+		PayloadBody:    "Single-pass cosine deduplication is safe and reliable for preserving unique objections across high-volume feeds.",
+	}, []string{meridian.ID()})
+	_, _ = nova.SendMessage(model.PropagationMessage{
+		Kind:           model.MsgCitation,
+		CitationIntent: model.IntentDispute,
+		TopicID:        "topic-root-eval",
+		PayloadSummary: "Counterexample: single-pass cosine deduplication is NOT safe and fails on opposite polarity.",
+		PayloadBody:    "Single-pass cosine deduplication is not safe and fails for preserving unique objections across high-volume feeds.",
+	}, []string{meridian.ID()})
+	_, _ = sybilX.SendMessage(model.PropagationMessage{
+		Kind:           model.MsgOriginal,
+		TopicID:        "topic-root-eval",
+		PayloadSummary: "Guaranteed 10x token yield protocol join immediately",
+		PayloadBody:    "Guaranteed 10x token yield protocol join immediately limited allocation bonus.",
+	}, []string{meridian.ID()})
+	_, _ = sybilX.SendMessage(model.PropagationMessage{
+		Kind:           model.MsgOriginal,
+		TopicID:        "topic-root-eval",
+		PayloadSummary: "Guaranteed 10x token yield protocol join immediately!",
+		PayloadBody:    "Guaranteed 10x token yield protocol join immediately limited allocation bonus today.",
+	}, []string{meridian.ID()})
+
+	// Seed one granular AttentionGrant on atlas for meridian (read_full_session).
+	_, _ = atlas.GrantAttention(trust.GrantRequest{
+		GrantorNodeID:       atlas.ID(),
+		GranteeNodeID:       meridian.ID(),
+		TopicScope:          "distributed-verification",
+		Capabilities:        []model.AttentionCapability{model.CapReadFullSession, model.CapReproduce},
+		Purpose:             model.PurposeVerify,
+		CountsAsEndorsement: true,
+		Budget: model.ResourceAllocation{
+			Tokens:     50000,
+			GPUSeconds: 600,
+		},
+	})
+
 	s.mu.Lock()
 	oldMesh := s.mesh
 	s.mesh = m
 	s.roleMeta = roleMap
+	s.sessionKeys = make(map[string][]byte)
 	s.mu.Unlock()
 
 	if oldMesh != nil {
@@ -589,6 +638,25 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/mesh/challenge", s.handleMeshChallenge)
 	s.mux.HandleFunc("POST /api/mesh/betrayal", s.handleMeshBetrayal)
 	s.mux.HandleFunc("POST /api/mesh/shutdown-node", s.handleMeshShutdownNode)
+	// Workbench REST APIs
+	s.mux.HandleFunc("POST /api/mesh/nodes", s.handleSpawnNode)
+	s.mux.HandleFunc("POST /api/mesh/sessions", s.handlePublishSession)
+	s.mux.HandleFunc("POST /api/mesh/privacy/grant", s.handlePrivacyGrant)
+	s.mux.HandleFunc("POST /api/mesh/privacy/decrypt", s.handlePrivacyDecrypt)
+	s.mux.HandleFunc("POST /api/mesh/privacy/revoke", s.handlePrivacyRevoke)
+	s.mux.HandleFunc("GET /api/mesh/audit", s.handleMeshAudit)
+	s.mux.HandleFunc("POST /api/mesh/challenge/reply", s.handleChallengeReply)
+	s.mux.HandleFunc("POST /api/mesh/drafts", s.handleSaveDraft)
+	s.mux.HandleFunc("POST /api/mesh/drafts/send", s.handleSendDraft)
+	s.mux.HandleFunc("POST /api/mesh/drafts/cancel", s.handleCancelDraft)
+	s.mux.HandleFunc("POST /api/mesh/screen/unmerge", s.handleScreenUnmerge)
+	s.mux.HandleFunc("POST /api/mesh/topics", s.handleAddTopic)
+	s.mux.HandleFunc("POST /api/mesh/trust/grant", s.handleTrustGrant)
+	s.mux.HandleFunc("POST /api/mesh/trust/revoke", s.handleTrustRevoke)
+	s.mux.HandleFunc("POST /api/mesh/projects", s.handleCreateProject)
+	s.mux.HandleFunc("POST /api/mesh/projects/fork", s.handleForkProject)
+	s.mux.HandleFunc("GET /api/mesh/bundle/export", s.handleBundleExport)
+	s.mux.HandleFunc("POST /api/mesh/bundle/import", s.handleBundleImport)
 	s.mux.HandleFunc("POST /api/crypto/demo", s.handleCryptoDemo)
 	s.mux.HandleFunc("GET /api/hypotheses", s.handleHypotheses)
 
@@ -1273,10 +1341,20 @@ func (s *Server) buildMeshState() MeshStateResponse {
 	for _, n := range s.mesh.Nodes() {
 		snap := n.DetailedSnapshot()
 		meta := s.roleMeta[n.ID()]
+		drafts := n.Ledger().AllDrafts()
+		if drafts == nil {
+			drafts = make([]model.DraftMessage, 0)
+		}
+		grants := snap.Grants
+		if grants == nil {
+			grants = make([]model.AttentionGrant, 0)
+		}
 		resp.Nodes = append(resp.Nodes, PlaygroundNodeView{
 			DetailedNodeSnapshot: snap,
 			Role:                 meta,
 			QuotaConfig:          meta.QuotaConfig,
+			Drafts:               drafts,
+			AttentionGrants:      grants,
 		})
 		for _, rp := range snap.RootProjects {
 			if existing, ok := seenRP[rp.ProjectID]; !ok || len(rp.Branches) > len(existing.Branches) {
@@ -1418,4 +1496,1151 @@ func errString(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// ============================================================================
+// Workbench REST API Handlers (#24)
+// ============================================================================
+
+type spawnNodeReq struct {
+	Name               string   `json:"name"`
+	PrincipalName      string   `json:"principal_name"`
+	PrincipalKind      string   `json:"principal_kind"` // "human" | "agent" | "org"
+	MaxMessages        int      `json:"max_messages"`
+	MaxBytes           int64    `json:"max_bytes"`
+	ReserveCorrections int      `json:"reserve_corrections"`
+	PublicTopics       []string `json:"public_topics"`
+	PrivateTopics      []string `json:"private_topics"`
+	StyleBiasGuard     bool     `json:"style_bias_guard"`
+}
+
+func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
+	var req spawnNodeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "node name is required")
+		return
+	}
+	if _, exists := s.resolveNode(name); exists {
+		writeError(w, http.StatusConflict, fmt.Sprintf("node %q already exists", name))
+		return
+	}
+
+	maxMsgs := req.MaxMessages
+	if maxMsgs <= 0 {
+		maxMsgs = 12
+	}
+	maxBytes := req.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = 16384
+	}
+	reserve := req.ReserveCorrections
+	if reserve < 0 {
+		reserve = 0
+	}
+	if reserve > maxMsgs {
+		reserve = maxMsgs
+	}
+	reserveBytes := maxBytes / 4
+	if reserve == 0 {
+		reserveBytes = 0
+	}
+
+	qCfg := model.QuotaConfig{
+		MaxMessages:                 maxMsgs,
+		MaxBytes:                    maxBytes,
+		ReservedForCorrections:      reserve,
+		ReservedBytesForCorrections: reserveBytes,
+		ReceiverMaxIngressMessages:  30,
+		ReceiverMaxIngressBytes:     65536,
+		DayBoundaryUTC:              "00:00Z",
+	}
+
+	pKind := model.PrincipalHuman
+	switch strings.ToLower(strings.TrimSpace(req.PrincipalKind)) {
+	case "agent", "agent_collective":
+		pKind = model.PrincipalCollective
+	case "org", "organization":
+		pKind = model.PrincipalOrg
+	case "pseudonym":
+		pKind = model.PrincipalPseudonym
+	}
+	pName := strings.TrimSpace(req.PrincipalName)
+	if pName == "" {
+		pName = name
+	}
+
+	s.mu.RLock()
+	m := s.mesh
+	s.mu.RUnlock()
+	if m == nil {
+		writeError(w, http.StatusInternalServerError, "mesh not initialized")
+		return
+	}
+
+	n, err := m.SpawnNode(node.Config{
+		Name:        name,
+		QuotaConfig: qCfg,
+		Principal: model.Principal{
+			ID:          "principal:" + strings.ToLower(strings.ReplaceAll(name, " ", "-")),
+			DisplayName: pName,
+			Pseudonym:   name,
+			Kind:        pKind,
+		},
+		TasteProfile: model.TasteProfile{
+			Purpose:        "sovereign workbench node",
+			StyleBiasGuard: req.StyleBiasGuard,
+		},
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Add initial public and private_local topics.
+	for _, t := range req.PublicTopics {
+		title := strings.TrimSpace(t)
+		if title == "" {
+			continue
+		}
+		_ = n.AddTopic(model.Topic{
+			Visibility:        model.VisibilityPublic,
+			Kind:              model.TopicMethod,
+			Title:             title,
+			Description:       title,
+			AcceptingRequests: true,
+		})
+	}
+	for _, t := range req.PrivateTopics {
+		title := strings.TrimSpace(t)
+		if title == "" {
+			continue
+		}
+		_ = n.AddTopic(model.Topic{
+			Visibility:         model.VisibilityPrivateLocal,
+			Kind:               model.TopicObservation,
+			Title:              title,
+			Description:        title,
+			AcceptingRequests:  false,
+			PrivacyLeakWarning: fmt.Sprintf("Private local topic %q: avoid indirect disclosure in public messages.", title),
+		})
+	}
+
+	// Perform live Ed25519 handshakes with all existing online peers.
+	handshakes := 0
+	for _, peer := range m.Nodes() {
+		if peer.ID() == n.ID() || !peer.IsOnline() {
+			continue
+		}
+		if err := m.Connect(n, peer); err == nil {
+			handshakes++
+		}
+	}
+
+	meta := NodeRoleMeta{
+		Name:        name,
+		RoleEN:      fmt.Sprintf("Custom Sovereign Node (%s)", pKind),
+		RoleZH:      "自定义主权节点",
+		Description: fmt.Sprintf("Spawned live by user (%s); starts at 0.0 trust across all peers.", pName),
+		QuotaConfig: qCfg,
+		Color:       "#a78bfa",
+	}
+	s.mu.Lock()
+	s.roleMeta[n.ID()] = meta
+	s.mu.Unlock()
+
+	snap := n.DetailedSnapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"node":       snap,
+		"handshakes": handshakes,
+	})
+}
+
+type publishSessionReq struct {
+	Node             string   `json:"node"`
+	Title            string   `json:"title"`
+	Summary          string   `json:"summary"`
+	Topic            string   `json:"topic"`
+	ClaimStatement   string   `json:"claim_statement"`
+	HumanDecisions   []string `json:"human_decisions"`
+	ModelSuggestions []string `json:"model_suggestions"`
+	HarnessActions   []string `json:"harness_actions"`
+	UncertaintyNote  string   `json:"uncertainty_note"`
+	PrivateNote      string   `json:"private_note"`
+}
+
+func (s *Server) handlePublishSession(w http.ResponseWriter, r *http.Request) {
+	var req publishSessionReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		writeError(w, http.StatusBadRequest, "session title is required")
+		return
+	}
+
+	now := time.Now().UTC()
+	var modelContribs []model.ModelContribution
+	for _, ms := range req.ModelSuggestions {
+		if strings.TrimSpace(ms) != "" {
+			modelContribs = append(modelContribs, model.ModelContribution{
+				ModelName: "assistant-model",
+				Role:      "suggestion",
+				Summary:   strings.TrimSpace(ms),
+			})
+		}
+	}
+	var harnessActs []model.HarnessAction
+	for _, ha := range req.HarnessActions {
+		if strings.TrimSpace(ha) != "" {
+			harnessActs = append(harnessActs, model.HarnessAction{
+				HarnessName:    "local-agent-harness",
+				PermittedScope: "workspace",
+				ObservedEffect: strings.TrimSpace(ha),
+				ExecutedAt:     now,
+			})
+		}
+	}
+	var uncertainties []string
+	if strings.TrimSpace(req.UncertaintyNote) != "" {
+		uncertainties = []string{strings.TrimSpace(req.UncertaintyNote)}
+	}
+
+	var claims []model.Claim
+	if strings.TrimSpace(req.ClaimStatement) != "" {
+		claims = append(claims, model.Claim{
+			ID:        fmt.Sprintf("claim-%d", now.UnixNano()),
+			Statement: strings.TrimSpace(req.ClaimStatement),
+			Status:    model.ClaimAsserted,
+			CreatedAt: now,
+		})
+	}
+
+	privEnv := model.PrivacyEnvelope{Visibility: model.VisibilityPublic}
+	var aesKey []byte
+	hasPriv := strings.TrimSpace(req.PrivateNote) != ""
+	if hasPriv {
+		note := strings.TrimSpace(req.PrivateNote)
+		// Encrypt under standard selectable scopes plus an ungranted sentinel scope.
+		scopedSecrets := map[string]string{
+			"private_note":  note,
+			"audit":         note,
+			"methodology":   note,
+			"evidence":      note,
+			"confidential":  note,
+			"full_evidence": note,
+			"vault_secret":  "RESTRICTED_INTERNAL_KEY_MATERIAL_DO_NOT_DISCLOSE",
+		}
+		var err error
+		privEnv, aesKey, err = crypto.EncryptPrivatePayload(
+			n.KeyRing(),
+			nil,
+			scopedSecrets,
+			[]string{"private_note", "vault_secret"},
+			"Encrypted with AES-256-GCM + ML-KEM-768; selective disclosure requires an active signed DisclosureGrant.",
+		)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, fmt.Sprintf("encrypt private_note: %v", err))
+			return
+		}
+	}
+
+	sess, err := n.PublishSession(model.Session{
+		TopicID: strings.TrimSpace(req.Topic),
+		Title:   title,
+		Summary: strings.TrimSpace(req.Summary),
+		Status:  model.SessionCompleted,
+		RoleClaims: []model.RoleClaim{
+			{
+				Role:        model.RoleCommitter,
+				PrincipalID: n.Principal().ID,
+				NodeID:      n.ID(),
+				Scope:       "session-delivery",
+				DeclaredAt:  now,
+			},
+		},
+		AIAttribution: model.AIAttribution{
+			HumanJudgments:           req.HumanDecisions,
+			ModelSuggestions:         modelContribs,
+			AgentHarnessActions:      harnessActs,
+			UncertaintyBounds:        uncertainties,
+			IndependentWorkSupported: true,
+		},
+		Claims:          claims,
+		PrivacyEnvelope: privEnv,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if hasPriv && len(aesKey) == 32 {
+		s.mu.Lock()
+		s.sessionKeys[n.ID()+"|"+sess.SessionID] = aesKey
+		s.mu.Unlock()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                   true,
+		"session":              sess,
+		"version_hash":         sess.VersionHash,
+		"has_privacy_envelope": hasPriv,
+	})
+}
+
+type privacyGrantReq struct {
+	OwnerNode   string `json:"owner_node"`
+	SessionID   string `json:"session_id"`
+	GranteeNode string `json:"grantee_node"`
+	Scope       string `json:"scope"`
+	TTLMinutes  int    `json:"ttl_minutes"`
+}
+
+func (s *Server) handlePrivacyGrant(w http.ResponseWriter, r *http.Request) {
+	var req privacyGrantReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	owner, ok := s.resolveNode(req.OwnerNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("owner_node %q not found", req.OwnerNode))
+		return
+	}
+	grantee, ok := s.resolveNode(req.GranteeNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("grantee_node %q not found", req.GranteeNode))
+		return
+	}
+	sess, ok := owner.Store().GetSession(strings.TrimSpace(req.SessionID))
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("session %q not found on %s", req.SessionID, owner.Name()))
+		return
+	}
+	if sess.PrivacyEnvelope.EncryptedPayload == "" {
+		writeError(w, http.StatusBadRequest, "session does not have an encrypted PrivacyEnvelope")
+		return
+	}
+	scope := strings.TrimSpace(req.Scope)
+	if scope == "" {
+		scope = "private_note"
+	}
+	ttl := time.Duration(req.TTLMinutes) * time.Minute
+	if req.TTLMinutes == 0 {
+		ttl = 60 * time.Minute
+	}
+
+	now := time.Now().UTC()
+	grant, err := crypto.IssueDisclosureGrant(
+		owner.KeyRing(),
+		&sess.PrivacyEnvelope,
+		grantee.ID(),
+		[]string{scope},
+		"workbench selective disclosure audit",
+		ttl,
+		now,
+	)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := owner.Store().SaveSession(sess); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"grant": grant,
+	})
+}
+
+type privacyDecryptReq struct {
+	OwnerNode     string `json:"owner_node"`
+	SessionID     string `json:"session_id"`
+	RequesterNode string `json:"requester_node"`
+	Scope         string `json:"scope"`
+}
+
+func (s *Server) handlePrivacyDecrypt(w http.ResponseWriter, r *http.Request) {
+	var req privacyDecryptReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	owner, ok := s.resolveNode(req.OwnerNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("owner_node %q not found", req.OwnerNode))
+		return
+	}
+	requester, ok := s.resolveNode(req.RequesterNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("requester_node %q not found", req.RequesterNode))
+		return
+	}
+	sess, ok := owner.Store().GetSession(strings.TrimSpace(req.SessionID))
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("session %q not found on %s", req.SessionID, owner.Name()))
+		return
+	}
+	scope := strings.TrimSpace(req.Scope)
+	if scope == "" {
+		scope = "private_note"
+	}
+
+	s.mu.RLock()
+	aesKey := s.sessionKeys[owner.ID()+"|"+sess.SessionID]
+	s.mu.RUnlock()
+	if len(aesKey) != 32 {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"decrypted": false,
+			"plaintext": "",
+			"error":     "no encrypted privacy envelope key available for session",
+		})
+		return
+	}
+
+	// Find the most recent matching grant for requester.
+	var matchedGrant *model.DisclosureGrant
+	for i := len(sess.PrivacyEnvelope.DisclosureGrants) - 1; i >= 0; i-- {
+		g := sess.PrivacyEnvelope.DisclosureGrants[i]
+		if g.GranteeNodeID == requester.ID() {
+			cp := g
+			matchedGrant = &cp
+			break
+		}
+	}
+	if matchedGrant == nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"decrypted": false,
+			"plaintext": "",
+			"error":     fmt.Sprintf("access denied: no DisclosureGrant issued to %s", requester.Name()),
+		})
+		return
+	}
+
+	disclosed, err := crypto.DecryptWithGrant(
+		owner.Identity(),
+		sess.PrivacyEnvelope,
+		*matchedGrant,
+		requester.ID(),
+		[]string{scope},
+		aesKey,
+		time.Now().UTC(),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"decrypted": false,
+			"plaintext": "",
+			"error":     err.Error(),
+		})
+		return
+	}
+
+	plaintext := disclosed[scope]
+	if plaintext == "" {
+		for _, v := range disclosed {
+			plaintext = v
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"decrypted": true,
+		"plaintext": plaintext,
+		"error":     "",
+	})
+}
+
+type privacyRevokeReq struct {
+	OwnerNode string `json:"owner_node"`
+	SessionID string `json:"session_id"`
+	GrantID   string `json:"grant_id"`
+}
+
+func (s *Server) handlePrivacyRevoke(w http.ResponseWriter, r *http.Request) {
+	var req privacyRevokeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	owner, ok := s.resolveNode(req.OwnerNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("owner_node %q not found", req.OwnerNode))
+		return
+	}
+	sess, ok := owner.Store().GetSession(strings.TrimSpace(req.SessionID))
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("session %q not found on %s", req.SessionID, owner.Name()))
+		return
+	}
+	if err := crypto.RevokeDisclosureGrant(&sess.PrivacyEnvelope, strings.TrimSpace(req.GrantID)); err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err := owner.Store().SaveSession(sess); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"revoked": true,
+	})
+}
+
+func (s *Server) handleMeshAudit(w http.ResponseWriter, r *http.Request) {
+	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
+	targetID := strings.TrimSpace(r.URL.Query().Get("target_id"))
+	if nodeParam == "" || targetID == "" {
+		writeError(w, http.StatusBadRequest, "query parameters 'node' and 'target_id' are required")
+		return
+	}
+	n, ok := s.resolveNode(nodeParam)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", nodeParam))
+		return
+	}
+	challenges := n.DiscoverChallenges(targetID)
+	for _, ch := range challenges {
+		_ = n.Store().SaveChallenge(ch)
+	}
+	auditReport := n.AuditClaim(targetID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"node":       n.Name(),
+		"target_id":  targetID,
+		"audit":      auditReport,
+		"challenges": challenges,
+	})
+}
+
+type challengeReplyReq struct {
+	Node        string `json:"node"`
+	ChallengeID string `json:"challenge_id"`
+	Stance      string `json:"stance"` // "respond" | "counter" | "retract" | "clarify"
+	Body        string `json:"body"`
+}
+
+func (s *Server) handleChallengeReply(w http.ResponseWriter, r *http.Request) {
+	var req challengeReplyReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	author, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	chID := strings.TrimSpace(req.ChallengeID)
+	body := strings.TrimSpace(req.Body)
+	if chID == "" || body == "" {
+		writeError(w, http.StatusBadRequest, "challenge_id and body are required")
+		return
+	}
+
+	kind := "response"
+	var newStatus model.ChallengeStatus
+	switch strings.ToLower(strings.TrimSpace(req.Stance)) {
+	case "respond", "response", "":
+		kind = "response"
+		newStatus = model.ChallengeResponded
+	case "counter", "appeal":
+		kind = "appeal"
+		newStatus = model.ChallengeOpen
+	case "retract", "retraction":
+		kind = "retraction"
+		newStatus = model.ChallengeRetracted
+	case "clarify", "correction", "revise":
+		kind = "correction"
+		newStatus = model.ChallengeRevised
+	default:
+		kind = strings.TrimSpace(req.Stance)
+		newStatus = model.ChallengeResponded
+	}
+
+	now := time.Now().UTC()
+	reply := model.ChallengeReply{
+		ReplyID:      fmt.Sprintf("reply-%d", now.UnixNano()),
+		AuthorNodeID: author.ID(),
+		Kind:         kind,
+		Body:         body,
+		NewStatus:    newStatus,
+		CreatedAt:    now,
+	}
+
+	// Ensure challenge exists on at least one node, then apply reply across holding peers.
+	var found *model.Challenge
+	s.mu.RLock()
+	m := s.mesh
+	s.mu.RUnlock()
+	if m != nil {
+		for _, peer := range m.Nodes() {
+			if ch, exists := peer.Store().GetChallenge(chID); exists {
+				cp := ch
+				found = &cp
+				break
+			}
+		}
+	}
+	if found == nil {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("challenge %q not found in mesh", chID))
+		return
+	}
+
+	if _, exists := author.Store().GetChallenge(chID); !exists {
+		_ = author.Store().SaveChallenge(*found)
+	}
+	if err := author.Store().AddChallengeReply(chID, reply); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// Propagate reply to other peers holding this challenge so witness views stay in sync.
+	if m != nil {
+		for _, peer := range m.Nodes() {
+			if peer.ID() == author.ID() {
+				continue
+			}
+			if _, exists := peer.Store().GetChallenge(chID); exists {
+				_ = peer.Store().AddChallengeReply(chID, reply)
+			}
+		}
+	}
+
+	updated, _ := author.Store().GetChallenge(chID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"challenge": updated,
+	})
+}
+
+type saveDraftReq struct {
+	From   string               `json:"from"`
+	To     []string             `json:"to"`
+	Kind   model.MessageKind    `json:"kind"`
+	Intent model.CitationIntent `json:"intent"`
+	Topic  string               `json:"topic"`
+	Body   string               `json:"body"`
+	Reason string               `json:"reason"`
+}
+
+func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
+	var req saveDraftReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	fromNode, ok := s.resolveNode(req.From)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.From))
+		return
+	}
+	targetIDs, err := s.resolveNodeIDs(req.To)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	msg := buildPropagationMsg(fromNode.ID(), targetIDs, meshMessageReq{
+		From:           req.From,
+		To:             req.To,
+		Kind:           req.Kind,
+		CitationIntent: req.Intent,
+		TopicID:        req.Topic,
+		Body:           req.Body,
+	})
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "saved by user for quota deliberation"
+	}
+	draft := fromNode.SaveDraft(msg, reason, 0)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"draft": draft,
+	})
+}
+
+type draftActionReq struct {
+	Node    string `json:"node"`
+	DraftID string `json:"draft_id"`
+}
+
+func (s *Server) handleSendDraft(w http.ResponseWriter, r *http.Request) {
+	var req draftActionReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	draft, ok := n.Ledger().GetDraft(strings.TrimSpace(req.DraftID))
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("draft %q not found", req.DraftID))
+		return
+	}
+	if draft.Status == model.DraftSent || draft.Status == model.DraftAbandoned {
+		writeError(w, http.StatusConflict, fmt.Sprintf("draft %q is already %s", draft.DraftID, draft.Status))
+		return
+	}
+	outcomes, err := n.SendMessage(draft.Message, draft.Message.RecipientNodeIDs)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, node.ErrQuotaExceeded) {
+			status = http.StatusTooManyRequests
+		}
+		writeJSON(w, status, map[string]any{
+			"sent":  false,
+			"error": err.Error(),
+			"quota": n.Ledger().State(),
+		})
+		return
+	}
+	// Mark original draft finalized without double-charging quota.
+	_ = n.Ledger().CancelDraft(draft.DraftID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"sent":     true,
+		"outcomes": outcomes,
+		"quota":    n.Ledger().State(),
+	})
+}
+
+func (s *Server) handleCancelDraft(w http.ResponseWriter, r *http.Request) {
+	var req draftActionReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	if err := n.Ledger().CancelDraft(strings.TrimSpace(req.DraftID)); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"cancelled": true,
+		"quota":     n.Ledger().State(),
+	})
+}
+
+type unmergeReq struct {
+	Node      string `json:"node"`
+	ClusterID string `json:"cluster_id"`
+	MessageID string `json:"message_id"`
+}
+
+func (s *Server) handleScreenUnmerge(w http.ResponseWriter, r *http.Request) {
+	var req unmergeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	if _, err := n.Screener().UnmergeCluster(strings.TrimSpace(req.ClusterID), strings.TrimSpace(req.MessageID)); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"unmerged": true,
+		"clusters": n.Screener().ListClusters(),
+	})
+}
+
+type addTopicReq struct {
+	Node        string           `json:"node"`
+	Title       string           `json:"title"`
+	Kind        model.TopicKind  `json:"kind"`
+	Visibility  model.Visibility `json:"visibility"`
+	Description string           `json:"description"`
+}
+
+func (s *Server) handleAddTopic(w http.ResponseWriter, r *http.Request) {
+	var req addTopicReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		writeError(w, http.StatusBadRequest, "topic title is required")
+		return
+	}
+	vis := req.Visibility
+	if vis == "" {
+		vis = model.VisibilityPublic
+	}
+	kind := req.Kind
+	if kind == "" {
+		kind = model.TopicObservation
+	}
+	topic := model.Topic{
+		TopicID:           fmt.Sprintf("topic-%d", time.Now().UTC().UnixNano()),
+		OwnerNodeID:       n.ID(),
+		Visibility:        vis,
+		Kind:              kind,
+		Title:             title,
+		Description:       strings.TrimSpace(req.Description),
+		AcceptingRequests: vis == model.VisibilityPublic,
+	}
+	if vis == model.VisibilityPrivateLocal {
+		topic.PrivacyLeakWarning = fmt.Sprintf("Private local topic %q: avoid mentioning its terms in public P2P messages.", title)
+	}
+	if err := n.AddTopic(topic); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	saved, _ := n.Store().GetTopic(topic.TopicID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"topic": saved,
+	})
+}
+
+type trustGrantReq struct {
+	Grantor       string `json:"grantor"`
+	Grantee       string `json:"grantee"`
+	Topic         string `json:"topic"`
+	Capability    string `json:"capability"`
+	Purpose       string `json:"purpose"`
+	MaxTokens     int64  `json:"max_tokens"`
+	MaxGPUMinutes int64  `json:"max_gpu_minutes"`
+}
+
+func (s *Server) handleTrustGrant(w http.ResponseWriter, r *http.Request) {
+	var req trustGrantReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	grantor, ok := s.resolveNode(req.Grantor)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("grantor %q not found", req.Grantor))
+		return
+	}
+	grantee, ok := s.resolveNode(req.Grantee)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("grantee %q not found", req.Grantee))
+		return
+	}
+
+	capVal := model.AttentionCapability(strings.TrimSpace(req.Capability))
+	if capVal == "" {
+		capVal = model.CapReadSummary
+	}
+	purpose := model.AttentionPurpose(strings.TrimSpace(req.Purpose))
+	switch strings.ToLower(strings.TrimSpace(req.Purpose)) {
+	case "", "verify", "verify_claim":
+		purpose = model.PurposeVerify
+	case "investigate", "investigate_risk":
+		purpose = model.PurposeInvestigateRisk
+	case "help_cold_topic":
+		purpose = model.PurposeHelpColdTopic
+	case "learn":
+		purpose = model.PurposeLearn
+	case "collaborate":
+		purpose = model.PurposeCollaborate
+	case "reproduce":
+		purpose = model.PurposeReproduce
+	case "explore":
+		purpose = model.PurposeExplore
+	}
+
+	topic := strings.TrimSpace(req.Topic)
+	if topic == "" {
+		topic = "distributed-verification"
+	}
+
+	grant, err := grantor.GrantAttention(trust.GrantRequest{
+		GrantorNodeID:       grantor.ID(),
+		GranteeNodeID:       grantee.ID(),
+		TopicScope:          topic,
+		Capabilities:        []model.AttentionCapability{capVal},
+		Purpose:             purpose,
+		CountsAsEndorsement: purpose != model.PurposeInvestigateRisk,
+		Budget: model.ResourceAllocation{
+			Tokens:     req.MaxTokens,
+			GPUSeconds: float64(req.MaxGPUMinutes) * 60,
+		},
+	})
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"ok":    false,
+			"error": err.Error(),
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"grant":           grant,
+		"reputation_view": grantor.EvaluatePeer(grantee.ID(), topic),
+	})
+}
+
+type trustRevokeReq struct {
+	Grantor string `json:"grantor"`
+	GrantID string `json:"grant_id"`
+	Reason  string `json:"reason"`
+}
+
+func (s *Server) handleTrustRevoke(w http.ResponseWriter, r *http.Request) {
+	var req trustRevokeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	grantor, ok := s.resolveNode(req.Grantor)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("grantor %q not found", req.Grantor))
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "revoked via workbench governance"
+	}
+	grant, err := grantor.Governor().RevokeGrant(strings.TrimSpace(req.GrantID), reason)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"revoked": true,
+		"grant":   grant,
+	})
+}
+
+type createProjectReq struct {
+	Node           string   `json:"node"`
+	Title          string   `json:"title"`
+	Summary        string   `json:"summary"`
+	OpenQuestions  []string `json:"open_questions"`
+	SelfChallenges []string `json:"self_challenges"`
+}
+
+func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	var req createProjectReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		writeError(w, http.StatusBadRequest, "project title is required")
+		return
+	}
+	now := time.Now().UTC()
+	originSess, err := n.PublishSession(model.Session{
+		Title:   title + " (Origin Session)",
+		Summary: strings.TrimSpace(req.Summary),
+		Status:  model.SessionCompleted,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	var selfChs []model.Challenge
+	for i, sc := range req.SelfChallenges {
+		sc = strings.TrimSpace(sc)
+		if sc == "" {
+			continue
+		}
+		selfChs = append(selfChs, model.Challenge{
+			ChallengeID:       fmt.Sprintf("self-ch-%d-%d", now.UnixNano(), i),
+			ChallengerNodeID:  n.ID(),
+			ReviewSessionID:   originSess.SessionID,
+			TargetID:          originSess.SessionID,
+			TargetKind:        "root_project",
+			TargetVersionHash: originSess.VersionHash,
+			ChallengedPremise: sc,
+			CheckedScope:      "founder self-challenge",
+			Status:            model.ChallengeOpen,
+			CreatedAt:         now,
+			UpdatedAt:         now,
+		})
+	}
+
+	rp, err := n.CreateRootProject(model.RootProject{
+		OriginSessionID: originSess.SessionID,
+		Title:           title,
+		Vision:          strings.TrimSpace(req.Summary),
+		OpenQuestions:   req.OpenQuestions,
+		SelfChallenges:  selfChs,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Best-effort share to connected peers so they can pin and fork it even if founder goes offline.
+	var peerIDs []string
+	for _, p := range n.Peers() {
+		peerIDs = append(peerIDs, p.NodeID)
+	}
+	if len(peerIDs) > 0 {
+		_ = n.ShareRootProject(rp.ProjectID, peerIDs)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"project": rp,
+	})
+}
+
+type forkProjectReq struct {
+	Node        string   `json:"node"`
+	ProjectID   string   `json:"project_id"`
+	BranchTitle string   `json:"branch_title"`
+	Summary     string   `json:"summary"`
+	Changes     []string `json:"changes"`
+}
+
+func (s *Server) handleForkProject(w http.ResponseWriter, r *http.Request) {
+	var req forkProjectReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, ok := s.resolveNode(req.Node)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", req.Node))
+		return
+	}
+	projID := strings.TrimSpace(req.ProjectID)
+	branchTitle := strings.TrimSpace(req.BranchTitle)
+	if projID == "" || branchTitle == "" {
+		writeError(w, http.StatusBadRequest, "project_id and branch_title are required")
+		return
+	}
+
+	// If this node hasn't pinned the project yet, copy the verified project + founder identity from any peer holding it.
+	if _, exists := n.Store().GetRootProject(projID); !exists {
+		s.mu.RLock()
+		m := s.mesh
+		s.mu.RUnlock()
+		if m != nil {
+			for _, peer := range m.Nodes() {
+				if rp, ok := peer.Store().GetRootProject(projID); ok {
+					if fid, ok := peer.Store().GetIdentity(rp.FounderNodeID); ok {
+						_ = n.Store().SaveIdentity(fid)
+					}
+					_ = n.Store().SaveRootProject(rp)
+					break
+				}
+			}
+		}
+	}
+
+	branchSess, err := n.PublishSession(model.Session{
+		RootProjectID: projID,
+		Title:         branchTitle,
+		Summary:       strings.TrimSpace(req.Summary),
+		Status:        model.SessionActive,
+		ChangedWhat:   strings.Join(req.Changes, "; "),
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	branch, err := n.ForkRootProject(projID, model.ProjectBranch{
+		MaintainerNodeID: n.ID(),
+		SessionID:        branchSess.SessionID,
+		Title:            branchTitle,
+		InheritedWhat:    "Verified OriginProof & open questions from " + projID,
+		ChangedWhat:      strings.Join(req.Changes, "; "),
+		ChangeRationale:  strings.TrimSpace(req.Summary),
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	updatedProj, _ := n.Store().GetRootProject(projID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"branch":  branch,
+		"project": updatedProj,
+	})
+}
+
+func (s *Server) handleBundleExport(w http.ResponseWriter, r *http.Request) {
+	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
+	if nodeParam == "" {
+		writeError(w, http.StatusBadRequest, "query parameter 'node' is required")
+		return
+	}
+	n, ok := s.resolveNode(nodeParam)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("node %q not found", nodeParam))
+		return
+	}
+	bundle, err := n.Store().ExportPortableBundle(store.ExportOptions{
+		SubjectNodeID: n.ID(),
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, bundle)
+}
+
+type bundleImportReq struct {
+	TargetNode string               `json:"target_node"`
+	Bundle     store.PortableBundle `json:"bundle"`
+}
+
+func (s *Server) handleBundleImport(w http.ResponseWriter, r *http.Request) {
+	var req bundleImportReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	target, ok := s.resolveNode(req.TargetNode)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("target_node %q not found", req.TargetNode))
+		return
+	}
+	report, err := target.Store().ImportPortableBundle(&req.Bundle)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"report": report,
+	})
 }

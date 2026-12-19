@@ -47,8 +47,8 @@ func TestStudioStaticHTMLAndHealth(t *testing.T) {
 		t.Fatalf("GET / status = %d, want 200", rec.Code)
 	}
 	html := rec.Body.String()
-	if !strings.Contains(html, "Attention-as-Trust Studio") {
-		t.Fatalf("GET / missing expected studio title")
+	if !strings.Contains(html, "attn-trust") {
+		t.Fatalf("GET / missing expected attn-trust workbench title")
 	}
 	if strings.Contains(html, "https://cdn") || strings.Contains(html, "fonts.googleapis.com") {
 		t.Fatalf("GET / must not contain external CDN links")
@@ -244,5 +244,332 @@ func TestCryptoDemoScenariosAndHypotheses(t *testing.T) {
 	hRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/hypotheses", nil)
 	if hRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/hypotheses status = %d, want 200", hRec.Code)
+	}
+}
+
+func TestWorkbenchNodesSessionsPrivacyAndBundles(t *testing.T) {
+	srv := newTestServer(t)
+
+	// 1. POST /api/mesh/nodes (spawn sovereign node + live handshakes)
+	spawnRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/nodes", map[string]any{
+		"name":                "vega",
+		"principal_name":      "Vega Independent",
+		"principal_kind":      "human",
+		"max_messages":        10,
+		"max_bytes":           8192,
+		"reserve_corrections": 2,
+		"public_topics":       []string{"Formal Verification"},
+		"private_topics":      []string{"Internal Audit Notes"},
+		"style_bias_guard":    true,
+	})
+	if spawnRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/nodes status = %d: %s", spawnRec.Code, spawnRec.Body.String())
+	}
+	var spawnResp struct {
+		OK         bool `json:"ok"`
+		Handshakes int  `json:"handshakes"`
+	}
+	if err := json.Unmarshal(spawnRec.Body.Bytes(), &spawnResp); err != nil {
+		t.Fatalf("decode spawn: %v", err)
+	}
+	if !spawnResp.OK || spawnResp.Handshakes < 5 {
+		t.Fatalf("expected >= 5 live handshakes, got %+v", spawnResp)
+	}
+
+	// 2. POST /api/mesh/sessions with real AES-256-GCM PrivacyEnvelope
+	sessRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/sessions", map[string]any{
+		"node":              "atlas",
+		"title":             "Confidential Benchmark Audit",
+		"summary":           "Public summary of latency verification.",
+		"topic":             "distributed-verification",
+		"claim_statement":   "Latency remains under 1ms at 10k messages.",
+		"human_decisions":   []string{"Approved test harness"},
+		"model_suggestions": []string{"Suggested benchmark parameters"},
+		"harness_actions":   []string{"Ran go test -bench"},
+		"uncertainty_note":  "Tested on single host only",
+		"private_note":      "CONFIDENTIAL_BENCHMARK_RAW_SEED=4299",
+	})
+	if sessRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/sessions status = %d: %s", sessRec.Code, sessRec.Body.String())
+	}
+	var sessResp struct {
+		Session struct {
+			SessionID string `json:"session_id"`
+		} `json:"session"`
+		VersionHash        string `json:"version_hash"`
+		HasPrivacyEnvelope bool   `json:"has_privacy_envelope"`
+	}
+	if err := json.Unmarshal(sessRec.Body.Bytes(), &sessResp); err != nil {
+		t.Fatalf("decode session: %v", err)
+	}
+	if !sessResp.HasPrivacyEnvelope || sessResp.VersionHash == "" {
+		t.Fatalf("expected privacy envelope and version hash: %+v", sessResp)
+	}
+
+	// 3. POST /api/mesh/privacy/decrypt BEFORE grant -> 403
+	unauthRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/privacy/decrypt", map[string]any{
+		"owner_node":     "atlas",
+		"session_id":     sessResp.Session.SessionID,
+		"requester_node": "meridian",
+		"scope":          "private_note",
+	})
+	if unauthRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 before grant, got %d: %s", unauthRec.Code, unauthRec.Body.String())
+	}
+
+	// 4. POST /api/mesh/privacy/grant -> issue grant to meridian
+	grantRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/privacy/grant", map[string]any{
+		"owner_node":   "atlas",
+		"session_id":   sessResp.Session.SessionID,
+		"grantee_node": "meridian",
+		"scope":        "private_note",
+		"ttl_minutes":  30,
+	})
+	if grantRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/privacy/grant status = %d: %s", grantRec.Code, grantRec.Body.String())
+	}
+	var grantResp struct {
+		Grant struct {
+			GrantID string `json:"grant_id"`
+		} `json:"grant"`
+	}
+	_ = json.Unmarshal(grantRec.Body.Bytes(), &grantResp)
+
+	// 5. POST /api/mesh/privacy/decrypt WITH valid grant -> 200 & plaintext matches
+	decRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/privacy/decrypt", map[string]any{
+		"owner_node":     "atlas",
+		"session_id":     sessResp.Session.SessionID,
+		"requester_node": "meridian",
+		"scope":          "private_note",
+	})
+	if decRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/privacy/decrypt status = %d: %s", decRec.Code, decRec.Body.String())
+	}
+	var decResp struct {
+		Decrypted bool   `json:"decrypted"`
+		Plaintext string `json:"plaintext"`
+	}
+	_ = json.Unmarshal(decRec.Body.Bytes(), &decResp)
+	if !decResp.Decrypted || decResp.Plaintext != "CONFIDENTIAL_BENCHMARK_RAW_SEED=4299" {
+		t.Fatalf("unexpected decrypt result: %+v", decResp)
+	}
+
+	// 6. POST /api/mesh/privacy/revoke -> subsequent decrypt returns 403
+	revRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/privacy/revoke", map[string]any{
+		"owner_node": "atlas",
+		"session_id": sessResp.Session.SessionID,
+		"grant_id":   grantResp.Grant.GrantID,
+	})
+	if revRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/privacy/revoke status = %d: %s", revRec.Code, revRec.Body.String())
+	}
+	afterRevRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/privacy/decrypt", map[string]any{
+		"owner_node":     "atlas",
+		"session_id":     sessResp.Session.SessionID,
+		"requester_node": "meridian",
+		"scope":          "private_note",
+	})
+	if afterRevRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 after revoke, got %d", afterRevRec.Code)
+	}
+
+	// 7. GET /api/mesh/bundle/export & POST /api/mesh/bundle/import
+	expRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/mesh/bundle/export?node=atlas", nil)
+	if expRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/mesh/bundle/export status = %d: %s", expRec.Code, expRec.Body.String())
+	}
+	var bundle map[string]any
+	if err := json.Unmarshal(expRec.Body.Bytes(), &bundle); err != nil {
+		t.Fatalf("decode exported bundle: %v", err)
+	}
+	impRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/bundle/import", map[string]any{
+		"target_node": "vega",
+		"bundle":      bundle,
+	})
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/bundle/import status = %d: %s", impRec.Code, impRec.Body.String())
+	}
+}
+
+func TestWorkbenchAuditsDraftsTopicsScreenTrustAndProjects(t *testing.T) {
+	srv := newTestServer(t)
+
+	// 1. Challenge + Reply + Audit
+	chRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/challenge", map[string]any{
+		"challenger":       "nova",
+		"target_id":        "sess-solaris-method",
+		"premise":          "Single-pass cosine dedup fails on negation",
+		"evidence_summary": "Minimal counterexample pair.",
+	})
+	if chRec.Code != http.StatusOK {
+		t.Fatalf("challenge failed: %d %s", chRec.Code, chRec.Body.String())
+	}
+	var chResp struct {
+		Challenge struct {
+			ChallengeID string `json:"challenge_id"`
+		} `json:"challenge"`
+	}
+	_ = json.Unmarshal(chRec.Body.Bytes(), &chResp)
+
+	repRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/challenge/reply", map[string]any{
+		"node":         "solaris",
+		"challenge_id": chResp.Challenge.ChallengeID,
+		"stance":       "clarify",
+		"body":         "Narrowed claim scope to non-adversarial inputs.",
+	})
+	if repRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/challenge/reply status = %d: %s", repRec.Code, repRec.Body.String())
+	}
+
+	audRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/mesh/audit?node=meridian&target_id=sess-solaris-method", nil)
+	if audRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/mesh/audit status = %d: %s", audRec.Code, audRec.Body.String())
+	}
+
+	// 2. Drafts: Save -> Send, and Save -> Cancel
+	d1Rec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/drafts", map[string]any{
+		"from":   "atlas",
+		"to":     []string{"meridian"},
+		"kind":   "citation",
+		"intent": "verify",
+		"body":   "Draft verification note for meridian.",
+		"reason": "holding for review",
+	})
+	if d1Rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/drafts status = %d: %s", d1Rec.Code, d1Rec.Body.String())
+	}
+	var d1Resp struct {
+		Draft struct {
+			DraftID string `json:"draft_id"`
+		} `json:"draft"`
+	}
+	_ = json.Unmarshal(d1Rec.Body.Bytes(), &d1Resp)
+
+	sendDraftRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/drafts/send", map[string]any{
+		"node":     "atlas",
+		"draft_id": d1Resp.Draft.DraftID,
+	})
+	if sendDraftRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/drafts/send status = %d: %s", sendDraftRec.Code, sendDraftRec.Body.String())
+	}
+
+	d2Rec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/drafts", map[string]any{
+		"from": "atlas",
+		"to":   []string{"nova"},
+		"kind": "original",
+		"body": "Draft to cancel.",
+	})
+	var d2Resp struct {
+		Draft struct {
+			DraftID string `json:"draft_id"`
+		} `json:"draft"`
+	}
+	_ = json.Unmarshal(d2Rec.Body.Bytes(), &d2Resp)
+	cancelRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/drafts/cancel", map[string]any{
+		"node":     "atlas",
+		"draft_id": d2Resp.Draft.DraftID,
+	})
+	if cancelRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/drafts/cancel status = %d: %s", cancelRec.Code, cancelRec.Body.String())
+	}
+
+	// 3. Screen Unmerge on meridian's seeded Sybil cluster
+	stRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/mesh/state", nil)
+	var meshState web.MeshStateResponse
+	_ = json.Unmarshal(stRec.Body.Bytes(), &meshState)
+	var clusterID, memberMsgID string
+	for _, n := range meshState.Nodes {
+		if n.Label == "meridian" {
+			for _, cl := range n.ScreenClusters {
+				if len(cl.MemberMessageIDs) >= 2 {
+					clusterID = cl.ClusterID
+					memberMsgID = cl.MemberMessageIDs[1]
+					break
+				}
+			}
+		}
+	}
+	if clusterID == "" {
+		t.Fatalf("expected seeded multi-member screen cluster on meridian")
+	}
+	unmergeRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/screen/unmerge", map[string]any{
+		"node":       "meridian",
+		"cluster_id": clusterID,
+		"message_id": memberMsgID,
+	})
+	if unmergeRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/screen/unmerge status = %d: %s", unmergeRec.Code, unmergeRec.Body.String())
+	}
+
+	// 4. Topics: Add private_local topic
+	topicRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/topics", map[string]any{
+		"node":        "nova",
+		"title":       "Private Kernel Fuzzing",
+		"kind":        "observation",
+		"visibility":  "private_local",
+		"description": "Confidential fuzzing seed corpus",
+	})
+	if topicRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/topics status = %d: %s", topicRec.Code, topicRec.Body.String())
+	}
+
+	// 5. Trust Grant (investigate_risk on 0.0-trust sybil-x) & Revoke
+	tgRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/trust/grant", map[string]any{
+		"grantor":         "atlas",
+		"grantee":         "sybil-x",
+		"topic":           "distributed-verification",
+		"capability":      "read_summary",
+		"purpose":         "investigate_risk",
+		"max_tokens":      5000,
+		"max_gpu_minutes": 0,
+	})
+	if tgRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/trust/grant status = %d: %s", tgRec.Code, tgRec.Body.String())
+	}
+	var tgResp struct {
+		Grant struct {
+			GrantID             string `json:"grant_id"`
+			CountsAsEndorsement bool   `json:"counts_as_endorsement"`
+		} `json:"grant"`
+	}
+	_ = json.Unmarshal(tgRec.Body.Bytes(), &tgResp)
+	if tgResp.Grant.CountsAsEndorsement {
+		t.Fatalf("investigate_risk grant must NEVER count as endorsement")
+	}
+	trRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/trust/revoke", map[string]any{
+		"grantor":  "atlas",
+		"grant_id": tgResp.Grant.GrantID,
+	})
+	if trRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/trust/revoke status = %d: %s", trRec.Code, trRec.Body.String())
+	}
+
+	// 6. Projects: Create & Fork
+	projRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/projects", map[string]any{
+		"node":            "atlas",
+		"title":           "Open PQC Telemetry Spec",
+		"summary":         "Measuring ML-KEM-768 overhead across sovereign nodes.",
+		"open_questions":  []string{"What is the p99 handshake latency on low-power devices?"},
+		"self_challenges": []string{"Sample size may be too small for WAN latency."},
+	})
+	if projRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/projects status = %d: %s", projRec.Code, projRec.Body.String())
+	}
+	var projResp struct {
+		Project struct {
+			ProjectID string `json:"project_id"`
+		} `json:"project"`
+	}
+	_ = json.Unmarshal(projRec.Body.Bytes(), &projResp)
+
+	forkRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/projects/fork", map[string]any{
+		"node":         "meridian",
+		"project_id":   projResp.Project.ProjectID,
+		"branch_title": "Meridian WAN Latency Fork",
+		"summary":      "Adds simulated 120ms RTT tests.",
+		"changes":      []string{"Added WAN jitter harness"},
+	})
+	if forkRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/projects/fork status = %d: %s", forkRec.Code, forkRec.Body.String())
 	}
 }
