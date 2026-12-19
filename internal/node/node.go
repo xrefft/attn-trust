@@ -57,6 +57,7 @@ type Config struct {
 	Name                     string
 	Principal                model.Principal
 	BaseDir                  string // "" for fast in-memory store; otherwise isolated per-node dir
+	KeyRing                  *crypto.NodeKeyRing // optional deterministic/recovered key ring
 	QuotaConfig              model.QuotaConfig
 	NewcomerExploreSlots     int
 	NewcomerExploreBytes     int64
@@ -175,9 +176,17 @@ func NewNode(cfg Config) (*Node, error) {
 		taste.UpdatedAt = now
 	}
 
-	kr, err := crypto.GenerateNodeKeyRing(principal.ID, name, taste)
-	if err != nil {
-		return nil, fmt.Errorf("node: generate key ring: %w", err)
+	var (
+		kr  *crypto.NodeKeyRing
+		err error
+	)
+	if cfg.KeyRing != nil {
+		kr = cfg.KeyRing
+	} else {
+		kr, err = crypto.GenerateNodeKeyRing(principal.ID, name, taste)
+		if err != nil {
+			return nil, fmt.Errorf("node: generate key ring: %w", err)
+		}
 	}
 	nodeID := kr.NodeID()
 

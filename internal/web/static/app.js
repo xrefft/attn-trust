@@ -29,6 +29,7 @@
       noData: "No records yet",
       copied: "Copied node SHA-384 fingerprint",
       meshResetOk: "Demo network reset to initial state",
+      vaultBtn: "Keys & Mnemonic",
     },
     zh: {
       brandSub: "个人信任与安全工作台",
@@ -52,6 +53,7 @@
       noData: "暂无记录",
       copied: "已复制节点 SHA-384 身份指纹",
       meshResetOk: "已重置为初始演示节点网络",
+      vaultBtn: "密钥与助记词",
     },
   };
 
@@ -76,6 +78,12 @@
     lastBundleExport: null,
     lastBundleImport: null,
     lastDecryptResult: null,
+    vaultKeys: null,
+    vaultError: null,
+    mnemonicRevealed: false,
+    lastRecoverResult: null,
+    lastKeystoreExport: null,
+    lastKeystoreImport: null,
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -268,15 +276,20 @@
     });
     if (viewName === "security") {
       loadSecurityOverview();
+      loadVaultKeys();
     }
     renderActiveView();
   }
 
   function selectActiveNode(nodeID) {
     state.activeNodeID = nodeID;
+    state.mnemonicRevealed = false;
+    state.vaultKeys = null;
+    state.vaultError = null;
     renderChrome();
     if (state.view === "security") {
       loadSecurityOverview();
+      loadVaultKeys();
     }
     renderActiveView();
   }
@@ -329,6 +342,8 @@
       $("#top-node-dot").classList.toggle("offline", !active.online);
       $("#top-node-name").textContent = nodeDisplayName(active);
       $("#top-node-owner").classList.toggle("hidden", !isOwnedNode(active));
+      const vaultBtn = $("#btn-open-vault");
+      if (vaultBtn) vaultBtn.classList.toggle("hidden", !isOwnedNode(active));
       $("#top-node-id").textContent = shortID(active.node_id, 10, 4);
 
       const qs = active.quota_state || {};
@@ -375,10 +390,31 @@
     getActiveNode();
     renderChrome();
     if (state.view === "security") {
-      await loadSecurityOverview(true);
+      await Promise.all([loadSecurityOverview(true), loadVaultKeys(true)]);
     }
     renderActiveView();
     return true;
+  }
+
+  async function loadVaultKeys(skipRender = false) {
+    const active = getActiveNode();
+    if (!active || !isOwnedNode(active)) {
+      state.vaultKeys = null;
+      state.vaultError = null;
+      state.mnemonicRevealed = false;
+      if (!skipRender && state.view === "security") renderActiveView();
+      return;
+    }
+    const name = nodeDisplayName(active);
+    const { ok, data } = await api(`/api/vault/keys?node=${encodeURIComponent(name)}`);
+    if (ok) {
+      state.vaultKeys = data;
+      state.vaultError = null;
+    } else {
+      state.vaultKeys = null;
+      state.vaultError = data.error || "Unable to load vault keys";
+    }
+    if (!skipRender && state.view === "security") renderActiveView();
   }
 
   async function loadSecurityOverview(skipRender = false) {
@@ -517,7 +553,47 @@
           selectActiveNode(data.node.node_id);
         }
         toast(bi(`Launched "${payload.name}" (${data.handshakes || 0} peer handshakes)`, `已发起新节点「${payload.name}」（完成 ${data.handshakes || 0} 次身份握手）`), "ok");
+        if (data.mnemonic) {
+          openMnemonicBackupModal(payload.name, data.node && data.node.node_id, data.mnemonic);
+        }
       });
+    });
+  }
+
+  function openMnemonicBackupModal(nodeName, nodeID, phrase) {
+    const words = String(phrase || "").trim().split(/\s+/).filter(Boolean);
+    openModal(`
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">🔑 ${bi("Back Up Your 12-Word Recovery Phrase", "请立即备份你的 12 词恢复助记词")} — ${esc(nodeName)}</h3>
+          <p class="card-sub">${bi("This 12-word phrase deterministically derives your Ed25519 signing key, NIST ML-KEM-768 PQC key, and SHA-384 NodeID. Store it offline.", "这组 12 词助记词可唯一确定性地派生出该节点的 Ed25519 签名密钥、ML-KEM-768 后量子密钥与 SHA-384 身份指纹，请离线妥善保管。")}</p>
+        </div>
+        <button class="btn btn-xs btn-ghost" data-close-modal type="button">✕</button>
+      </div>
+      ${nodeID ? `<div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:8px">NodeID: ${esc(nodeID)}</div>` : ""}
+      <div class="mnemonic-grid">
+        ${words.map((w, idx) => `<div class="mnemonic-tile"><span class="mnemonic-idx">${idx + 1}.</span><span class="mnemonic-word">${esc(w)}</span></div>`).join("")}
+      </div>
+      <div class="callout callout-amber" style="margin:10px 0">
+        <div class="callout-title">${bi("Self-Custody Notice", "自托管提醒")}</div>
+        <div style="font-size:12px">${bi("You can also re-open this phrase, export an AES-256-GCM encrypted keystore, or rotate keys anytime in Security Center → Key & Mnemonic Vault.", "后续你也可随时在「安全中心 → 我的密钥与助记词保险箱」查看、导出加密密钥库或执行密钥轮换。")}</div>
+      </div>
+      <div class="form-actions" style="justify-content:flex-end">
+        <button class="btn btn-sm btn-ghost" id="btn-copy-new-mnemonic" type="button">${bi("Copy 12 Words", "复制 12 词助记词")}</button>
+        <button class="btn btn-sm btn-primary" data-close-modal type="button">${bi("I Have Backed It Up", "我已妥善备份")}</button>
+      </div>
+    `, (card) => {
+      card.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeModal));
+      const copyBtn = $("#btn-copy-new-mnemonic", card);
+      if (copyBtn) {
+        copyBtn.addEventListener("click", () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(phrase).then(() => toast(bi("12-word recovery phrase copied", "已复制 12 词恢复助记词"), "ok"));
+          } else {
+            toast(phrase, "ok");
+          }
+        });
+      }
     });
   }
 
@@ -605,6 +681,7 @@
       { label: bi("Go to Nodes & Trust", "前往：节点与信任（算力授权、根项目与信誉包）"), cat: "View", run: () => switchView("nodes") },
       { label: bi("Go to Sessions & Disputes", "前往：会话与异议（人机归属、核查与质询）"), cat: "View", run: () => switchView("sessions") },
       { label: bi("Go to Security Center", "前往：安全中心（后量子加密、隐私披露、熔断与8项安全演练）"), cat: "View", run: () => switchView("security") },
+      { label: bi("Open Key & Mnemonic Vault", "打开：我的密钥与助记词保险箱（查看/恢复/加密导出/轮换）"), cat: "Security", run: () => { switchView("security"); setTimeout(() => { const el = $("#vault-section"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 40); } },
       { label: bi("Launch New Node…", "发起新节点…"), cat: "Action", run: () => openSpawnNodeModal() },
       { label: bi("New Topic with Budget…", "新建主题并设置预算…"), cat: "Action", run: () => openAddTopicModal() },
       { label: bi("Run All 8 Security & Resilience Drills", "一键运行全部 8 项安全与对抗演练"), cat: "Security", run: () => { switchView("security"); window.WBViews && window.WBViews.runAllDrills && window.WBViews.runAllDrills(); } },
@@ -801,9 +878,15 @@
     state.lastShutdown = null;
     state.auditReport = null;
     state.lastDecryptResult = null;
+    state.vaultKeys = null;
+    state.vaultError = null;
+    state.mnemonicRevealed = false;
+    state.lastRecoverResult = null;
+    state.lastKeystoreExport = null;
+    state.lastKeystoreImport = null;
     getActiveNode();
     renderChrome();
-    await loadSecurityOverview(true);
+    await Promise.all([loadSecurityOverview(true), loadVaultKeys(true)]);
     renderActiveView();
     toast(t("meshResetOk"), "ok");
   }
@@ -832,6 +915,16 @@
     $("#btn-reset-mesh").addEventListener("click", resetMesh);
     $("#btn-open-spawn").addEventListener("click", openSpawnNodeModal);
     $("#btn-open-cmd").addEventListener("click", openCmdPalette);
+    const openVaultBtn = $("#btn-open-vault");
+    if (openVaultBtn) {
+      openVaultBtn.addEventListener("click", () => {
+        switchView("security");
+        setTimeout(() => {
+          const el = $("#vault-section");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 40);
+      });
+    }
 
     $("#btn-copy-node-id").addEventListener("click", () => {
       const active = getActiveNode();
@@ -897,15 +990,15 @@
     getNodes, isOwnedNode, getActiveNode, nodeDisplayName, nodeColor, nodeNameByID,
     getNodeDrafts, getNodeGrants, getNodeTopics, getNodeTopicBudgets, getNodeDigest,
     getNodeClusters, getNodeEdges, getAllSessions, getAllChallenges, getAllRootProjects,
-    switchView, selectActiveNode, refreshMesh, loadSecurityOverview,
+    switchView, selectActiveNode, refreshMesh, loadSecurityOverview, loadVaultKeys,
     renderChrome, renderActiveView, renderSVGTrustGraph,
-    openModal, closeModal, openSpawnNodeModal, openAddTopicModal,
+    openModal, closeModal, openSpawnNodeModal, openAddTopicModal, openMnemonicBackupModal,
   };
 
   document.addEventListener("DOMContentLoaded", async () => {
     initChrome();
     await refreshMesh(true);
-    await Promise.all([loadSecurityOverview(true), loadHypotheses()]);
+    await Promise.all([loadSecurityOverview(true), loadVaultKeys(true), loadHypotheses()]);
     renderChrome();
     renderActiveView();
   });

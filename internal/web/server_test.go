@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xrefft/attn-trust/internal/crypto"
 	"github.com/xrefft/attn-trust/internal/web"
 )
 
@@ -693,5 +694,174 @@ func TestOwnedNodesTopicBudgetsDigestAndSecurityOverview(t *testing.T) {
 		if strings.Contains(titleZH, "17") || strings.Contains(titleZH, "§") {
 			t.Fatalf("security drill title should not contain spec-chapter jargon: %q", titleZH)
 		}
+	}
+}
+
+func TestSovereignKeyAndMnemonicVault(t *testing.T) {
+	// Also exercise persistent --data-dir mode on owned nodes.
+	srv, err := web.NewServerWithDataDir(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewServerWithDataDir() error: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	// 1. External peer node (meridian) MUST return 403 Forbidden!
+	forbidRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/vault/keys?node=meridian", nil)
+	if forbidRec.Code != http.StatusForbidden {
+		t.Fatalf("GET /api/vault/keys?node=meridian status = %d, want 403", forbidRec.Code)
+	}
+
+	// 2. Owned node (atlas) returns 12-word mnemonic + Ed25519 + ML-KEM-768 metadata
+	keysRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/vault/keys?node=atlas", nil)
+	if keysRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/vault/keys?node=atlas status = %d: %s", keysRec.Code, keysRec.Body.String())
+	}
+	var keysResp struct {
+		Node                   string `json:"node"`
+		NodeID                 string `json:"node_id"`
+		Mnemonic               string `json:"mnemonic"`
+		Ed25519KeyID           string `json:"ed25519_key_id"`
+		Ed25519PublicHex       string `json:"ed25519_public_hex"`
+		MLKEMKeyID             string `json:"mlkem_key_id"`
+		MLKEMPublicFingerprint string `json:"mlkem_public_fingerprint"`
+	}
+	if err := json.Unmarshal(keysRec.Body.Bytes(), &keysResp); err != nil {
+		t.Fatalf("decode vault keys: %v", err)
+	}
+	if len(strings.Fields(keysResp.Mnemonic)) != 12 {
+		t.Fatalf("expected 12-word mnemonic, got %q", keysResp.Mnemonic)
+	}
+	if keysResp.Ed25519PublicHex == "" || keysResp.MLKEMPublicFingerprint == "" {
+		t.Fatalf("expected non-empty Ed25519 & ML-KEM fingerprints: %+v", keysResp)
+	}
+
+	// 3. Deterministic recovery with atlas's mnemonic MUST match atlas's exact NodeID
+	recMatch := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/recover", map[string]any{
+		"mnemonic": keysResp.Mnemonic,
+		"spawn":    false,
+	})
+	if recMatch.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/recover status = %d: %s", recMatch.Code, recMatch.Body.String())
+	}
+	var matchResp struct {
+		Valid               bool   `json:"valid"`
+		NodeID              string `json:"node_id"`
+		MatchedExistingNode string `json:"matched_existing_node"`
+	}
+	_ = json.Unmarshal(recMatch.Body.Bytes(), &matchResp)
+	if !matchResp.Valid || matchResp.NodeID != keysResp.NodeID || matchResp.MatchedExistingNode != "atlas" {
+		t.Fatalf("deterministic recovery mismatch: got %+v, want node_id=%s matched=atlas", matchResp, keysResp.NodeID)
+	}
+
+	// 4. Recover & spawn a brand-new node from a fresh valid 12-word mnemonic
+	freshPhrase, err := crypto.GenerateMnemonic()
+	if err != nil {
+		t.Fatalf("GenerateMnemonic: %v", err)
+	}
+	recSpawn := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/recover", map[string]any{
+		"mnemonic": freshPhrase,
+		"name":     "lyra",
+		"spawn":    true,
+	})
+	if recSpawn.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/recover (spawn) status = %d: %s", recSpawn.Code, recSpawn.Body.String())
+	}
+	var spawnRecResp struct {
+		Spawned  bool   `json:"spawned"`
+		NodeName string `json:"node_name"`
+		NodeID   string `json:"node_id"`
+	}
+	_ = json.Unmarshal(recSpawn.Body.Bytes(), &spawnRecResp)
+	if !spawnRecResp.Spawned || spawnRecResp.NodeName != "lyra" || spawnRecResp.NodeID == "" {
+		t.Fatalf("expected spawned lyra node: %+v", spawnRecResp)
+	}
+
+	// 5. POST /api/mesh/nodes returns one-time 12-word mnemonic
+	newNodeRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/nodes", map[string]any{
+		"name": "cygnus",
+	})
+	if newNodeRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/nodes status = %d: %s", newNodeRec.Code, newNodeRec.Body.String())
+	}
+	var newNodeResp struct {
+		Mnemonic string `json:"mnemonic"`
+	}
+	_ = json.Unmarshal(newNodeRec.Body.Bytes(), &newNodeResp)
+	if len(strings.Fields(newNodeResp.Mnemonic)) != 12 {
+		t.Fatalf("expected 12-word mnemonic in spawn response, got %q", newNodeResp.Mnemonic)
+	}
+
+	// 6. Rotate key & revoke old key on atlas
+	oldKeyID := keysResp.Ed25519KeyID
+	rotRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/rotate", map[string]any{
+		"node":   "atlas",
+		"reason": "scheduled quarterly rotation",
+	})
+	if rotRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/rotate status = %d: %s", rotRec.Code, rotRec.Body.String())
+	}
+	var rotResp struct {
+		NewKeyID       string `json:"new_key_id"`
+		RotationsCount int    `json:"rotations_count"`
+	}
+	_ = json.Unmarshal(rotRec.Body.Bytes(), &rotResp)
+	if rotResp.NewKeyID == "" || rotResp.NewKeyID == oldKeyID || rotResp.RotationsCount != 1 {
+		t.Fatalf("unexpected rotate response: %+v", rotResp)
+	}
+
+	revRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/revoke", map[string]any{
+		"node":   "atlas",
+		"key_id": oldKeyID,
+		"reason": "retiring rotated key",
+	})
+	if revRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/revoke status = %d: %s", revRec.Code, revRec.Body.String())
+	}
+	var revResp struct {
+		RevocationsCount int `json:"revocations_count"`
+	}
+	_ = json.Unmarshal(revRec.Body.Bytes(), &revResp)
+	if revResp.RevocationsCount != 1 {
+		t.Fatalf("expected revocations_count = 1, got %d", revResp.RevocationsCount)
+	}
+
+	// 7. Export AES-256-GCM EncryptedKeystore & Import (wrong passphrase -> 403, right passphrase -> 200)
+	expRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/export", map[string]any{
+		"node":       "atlas",
+		"passphrase": "correct-horse-battery-staple",
+	})
+	if expRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/export status = %d: %s", expRec.Code, expRec.Body.String())
+	}
+	var expResp struct {
+		Keystore *crypto.EncryptedKeystore `json:"keystore"`
+	}
+	_ = json.Unmarshal(expRec.Body.Bytes(), &expResp)
+	if expResp.Keystore == nil || expResp.Keystore.Ciphertext == "" {
+		t.Fatalf("expected encrypted keystore")
+	}
+
+	wrongImp := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/import", map[string]any{
+		"keystore":   expResp.Keystore,
+		"passphrase": "wrong-passphrase",
+	})
+	if wrongImp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on wrong passphrase, got %d: %s", wrongImp.Code, wrongImp.Body.String())
+	}
+
+	goodImp := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/import", map[string]any{
+		"keystore":   expResp.Keystore,
+		"passphrase": "correct-horse-battery-staple",
+	})
+	if goodImp.Code != http.StatusOK {
+		t.Fatalf("POST /api/vault/import status = %d: %s", goodImp.Code, goodImp.Body.String())
+	}
+	var impResp struct {
+		NodeID              string `json:"node_id"`
+		MatchedExistingNode string `json:"matched_existing_node"`
+	}
+	_ = json.Unmarshal(goodImp.Body.Bytes(), &impResp)
+	if impResp.NodeID != keysResp.NodeID || impResp.MatchedExistingNode != "atlas" {
+		t.Fatalf("unexpected import response: %+v", impResp)
 	}
 }

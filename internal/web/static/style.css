@@ -1580,7 +1580,90 @@ html, body {
 
 @media (max-width: 1180px) {
   .digest-cols,
-  .shield-grid {
+  .shield-grid,
+  .vault-subgrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- Key & Mnemonic Vault ---- */
+.btn-vault {
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-border);
+  color: var(--amber);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn-vault:hover {
+  background: var(--amber);
+  color: #0B0D11;
+}
+
+.vault-card {
+  border-color: var(--amber-border);
+  border-top: 2px solid var(--amber);
+  margin-bottom: 16px;
+}
+
+.mnemonic-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+@media (max-width: 720px) {
+  .mnemonic-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mnemonic-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.mnemonic-idx {
+  font-size: 10.5px;
+  color: var(--muted);
+  min-width: 18px;
+}
+
+.mnemonic-word {
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.mnemonic-grid.masked .mnemonic-word {
+  color: var(--muted);
+  letter-spacing: 0.14em;
+  user-select: none;
+}
+
+.vault-subgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.vault-box {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

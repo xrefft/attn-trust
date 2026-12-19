@@ -7,8 +7,10 @@ package web
 
 import (
 	"context"
+	"crypto/sha512"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,17 +120,26 @@ type MeshStateResponse struct {
 // 5-node sovereign HTTP P2P node.Mesh playground.
 type Server struct {
 	mu           sync.RWMutex
+	dataDir      string
 	mesh         *node.Mesh
 	roleMeta     map[string]NodeRoleMeta
-	sessionKeys  map[string][]byte                // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
+	sessionKeys  map[string][]byte                  // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
 	topicBudgets map[string]map[string]*TopicBudget // nodeID -> topicID -> *TopicBudget
 	mux          *http.ServeMux
 	startedAt    time.Time
 }
 
-// NewServer creates a Server and boots its live 5-node P2P playground mesh.
+// NewServer creates a Server with in-memory sovereign stores and boots its
+// live 5-node P2P playground mesh.
 func NewServer() (*Server, error) {
+	return NewServerWithDataDir("")
+}
+
+// NewServerWithDataDir creates a Server that persists owned_by_me nodes under
+// dataDir when non-empty (using isolated per-node append-only JSONL stores).
+func NewServerWithDataDir(dataDir string) (*Server, error) {
 	s := &Server{
+		dataDir:      strings.TrimSpace(dataDir),
 		roleMeta:     make(map[string]NodeRoleMeta),
 		sessionKeys:  make(map[string][]byte),
 		topicBudgets: make(map[string]map[string]*TopicBudget),
@@ -350,7 +361,11 @@ func (s *Server) initPlayground() error {
 	spawned := make(map[string]*node.Node, len(specs))
 	roleMap := make(map[string]NodeRoleMeta, len(specs))
 	for _, sp := range specs {
-		n, err := m.SpawnNode(sp.cfg)
+		cfg := sp.cfg
+		if sp.meta.OwnedByMe && s.dataDir != "" {
+			cfg.BaseDir = s.dataDir
+		}
+		n, err := m.SpawnNode(cfg)
 		if err != nil {
 			_ = m.Close()
 			return fmt.Errorf("web: spawn %s: %w", sp.cfg.Name, err)
@@ -753,6 +768,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/mesh/projects/fork", s.handleForkProject)
 	s.mux.HandleFunc("GET /api/mesh/bundle/export", s.handleBundleExport)
 	s.mux.HandleFunc("POST /api/mesh/bundle/import", s.handleBundleImport)
+	// Sovereign Key & Mnemonic Vault APIs (owned_by_me nodes only)
+	s.mux.HandleFunc("GET /api/vault/keys", s.handleVaultKeys)
+	s.mux.HandleFunc("POST /api/vault/recover", s.handleVaultRecover)
+	s.mux.HandleFunc("POST /api/vault/rotate", s.handleVaultRotate)
+	s.mux.HandleFunc("POST /api/vault/revoke", s.handleVaultRevoke)
+	s.mux.HandleFunc("POST /api/vault/export", s.handleVaultExport)
+	s.mux.HandleFunc("POST /api/vault/import", s.handleVaultImport)
 	s.mux.HandleFunc("POST /api/crypto/demo", s.handleCryptoDemo)
 	s.mux.HandleFunc("GET /api/hypotheses", s.handleHypotheses)
 
@@ -1684,6 +1706,7 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 
 	n, err := m.SpawnNode(node.Config{
 		Name:        name,
+		BaseDir:     s.dataDir,
 		QuotaConfig: qCfg,
 		Principal: model.Principal{
 			ID:          "principal:" + strings.ToLower(strings.ReplaceAll(name, " ", "-")),
@@ -1783,6 +1806,7 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 		"ok":         true,
 		"node":       snap,
 		"handshakes": handshakes,
+		"mnemonic":   n.KeyRing().Mnemonic(),
 	})
 }
 
@@ -3284,4 +3308,385 @@ func (s *Server) buildSecurityOverviewLocked(n *node.Node, snap node.DetailedNod
 		},
 		"security_drills": drills,
 	}
+}
+
+// ============================================================================
+// Sovereign Key & Mnemonic Vault APIs (#48)
+// Strictly enforces owned_by_me == true; external peer nodes return HTTP 403.
+// ============================================================================
+
+func (s *Server) resolveOwnedNode(nameOrID string) (*node.Node, int, string) {
+	n, ok := s.resolveNode(nameOrID)
+	if !ok {
+		return nil, http.StatusNotFound, fmt.Sprintf("node %q not found", nameOrID)
+	}
+	s.mu.RLock()
+	meta := s.roleMeta[n.ID()]
+	s.mu.RUnlock()
+	if !meta.OwnedByMe {
+		return nil, http.StatusForbidden, fmt.Sprintf("access denied: %q is an external peer node — you only hold its public identity, never its private keys or mnemonic", n.Name())
+	}
+	return n, http.StatusOK, ""
+}
+
+func mlkemFingerprint(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	sum := sha512.Sum384(raw)
+	return "sha384:" + hex.EncodeToString(sum[:16])
+}
+
+func (s *Server) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
+	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
+	if nodeParam == "" {
+		writeError(w, http.StatusBadRequest, "query parameter 'node' is required")
+		return
+	}
+	n, status, errMsg := s.resolveOwnedNode(nodeParam)
+	if status != http.StatusOK {
+		writeError(w, status, errMsg)
+		return
+	}
+
+	kr := n.KeyRing()
+	pub := n.Identity()
+
+	var edPubHex string
+	if kp, err := kr.ActiveSigningKey(); err == nil {
+		edPubHex = hex.EncodeToString(kp.PublicKey)
+	}
+	var kemFP string
+	if kem, err := kr.ActiveKEMKey(); err == nil && kem.EncapsulationKey != nil {
+		kemFP = mlkemFingerprint(kem.EncapsulationKey.Bytes())
+	}
+
+	rotations := pub.Rotations
+	if rotations == nil {
+		rotations = make([]model.KeyRotationEvent, 0)
+	}
+	revocations := pub.Revocations
+	if revocations == nil {
+		revocations = make([]model.Revocation, 0)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                       true,
+		"node":                     n.Name(),
+		"node_id":                  n.ID(),
+		"mnemonic":                 kr.Mnemonic(),
+		"ed25519_key_id":           pub.ActiveKeyID,
+		"ed25519_public_hex":       edPubHex,
+		"mlkem_key_id":             pub.ActiveKEMKeyID,
+		"mlkem_public_fingerprint": kemFP,
+		"keys":                     pub.Keys,
+		"rotations":                rotations,
+		"revocations":              revocations,
+	})
+}
+
+type vaultRecoverReq struct {
+	Mnemonic   string `json:"mnemonic"`
+	Passphrase string `json:"passphrase"`
+	Name       string `json:"name"`
+	Spawn      bool   `json:"spawn"`
+}
+
+func (s *Server) handleVaultRecover(w http.ResponseWriter, r *http.Request) {
+	var req vaultRecoverReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	kr, err := crypto.DeriveNodeKeyRingFromMnemonic(req.Mnemonic, req.Passphrase)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	matchedName := s.findNodeNameByID(kr.NodeID())
+	spawned := false
+	spawnedName := matchedName
+
+	if req.Spawn && matchedName == "" {
+		name := strings.TrimSpace(req.Name)
+		if name == "" {
+			name = "recovered-" + truncateStr(strings.TrimPrefix(kr.NodeID(), "node-"), 6)
+		}
+		if _, exists := s.resolveNode(name); exists {
+			writeError(w, http.StatusConflict, fmt.Sprintf("node name %q is already in use", name))
+			return
+		}
+		profileKR, err := crypto.DeriveNodeKeyRingFromMnemonicWithProfile(
+			req.Mnemonic,
+			req.Passphrase,
+			"principal:"+strings.ToLower(strings.ReplaceAll(name, " ", "-")),
+			name,
+			model.TasteProfile{Purpose: "recovered sovereign node", StyleBiasGuard: true},
+			nil,
+		)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := s.spawnRecoveredNode(name, profileKR); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		kr = profileKR
+		spawned = true
+		spawnedName = name
+	}
+
+	pub := kr.PublicIdentity()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                    true,
+		"valid":                 true,
+		"node_id":               kr.NodeID(),
+		"ed25519_key_id":        pub.ActiveKeyID,
+		"mlkem_key_id":          pub.ActiveKEMKeyID,
+		"matched_existing_node": matchedName,
+		"spawned":               spawned,
+		"node_name":             spawnedName,
+	})
+}
+
+type vaultRotateReq struct {
+	Node   string `json:"node"`
+	Reason string `json:"reason"`
+}
+
+func (s *Server) handleVaultRotate(w http.ResponseWriter, r *http.Request) {
+	var req vaultRotateReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, status, errMsg := s.resolveOwnedNode(req.Node)
+	if status != http.StatusOK {
+		writeError(w, status, errMsg)
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "routine sovereign key rotation via Vault"
+	}
+
+	rot, err := crypto.RotateKey(n.KeyRing(), model.AlgEd25519, reason, time.Now().UTC())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	pub := n.Identity()
+	if err := n.Store().SaveIdentity(pub); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"rotation":        rot,
+		"new_key_id":      rot.NewKeyID,
+		"rotations_count": len(pub.Rotations),
+	})
+}
+
+type vaultRevokeReq struct {
+	Node   string `json:"node"`
+	KeyID  string `json:"key_id"`
+	Reason string `json:"reason"`
+}
+
+func (s *Server) handleVaultRevoke(w http.ResponseWriter, r *http.Request) {
+	var req vaultRevokeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, status, errMsg := s.resolveOwnedNode(req.Node)
+	if status != http.StatusOK {
+		writeError(w, status, errMsg)
+		return
+	}
+	keyID := strings.TrimSpace(req.KeyID)
+	if keyID == "" {
+		writeError(w, http.StatusBadRequest, "key_id is required")
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "retired or compromised key revoked via Vault"
+	}
+
+	now := time.Now().UTC()
+	rev, err := crypto.RevokeKey(n.KeyRing(), keyID, reason, now, now, "")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	pub := n.Identity()
+	if err := n.Store().SaveIdentity(pub); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"revocation":        rev,
+		"revocations_count": len(pub.Revocations),
+	})
+}
+
+type vaultExportReq struct {
+	Node       string `json:"node"`
+	Passphrase string `json:"passphrase"`
+}
+
+func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
+	var req vaultExportReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n, status, errMsg := s.resolveOwnedNode(req.Node)
+	if status != http.StatusOK {
+		writeError(w, status, errMsg)
+		return
+	}
+	ks, err := crypto.ExportEncryptedKeystore(n.KeyRing(), req.Passphrase)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"keystore": ks,
+	})
+}
+
+type vaultImportReq struct {
+	Keystore   *crypto.EncryptedKeystore `json:"keystore"`
+	Passphrase string                    `json:"passphrase"`
+	Name       string                    `json:"name"`
+}
+
+func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
+	var req vaultImportReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Keystore == nil {
+		writeError(w, http.StatusBadRequest, "keystore is required")
+		return
+	}
+	kr, err := crypto.ImportEncryptedKeystore(req.Keystore, req.Passphrase)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, crypto.ErrKeystoreDecryptFailed) {
+			status = http.StatusForbidden
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+
+	matchedName := s.findNodeNameByID(kr.NodeID())
+	spawned := false
+	spawnedName := matchedName
+
+	if name := strings.TrimSpace(req.Name); name != "" && matchedName == "" {
+		if _, exists := s.resolveNode(name); exists {
+			writeError(w, http.StatusConflict, fmt.Sprintf("node name %q is already in use", name))
+			return
+		}
+		if err := s.spawnRecoveredNode(name, kr); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		spawned = true
+		spawnedName = name
+	}
+
+	pub := kr.PublicIdentity()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                    true,
+		"node_id":               kr.NodeID(),
+		"ed25519_key_id":        pub.ActiveKeyID,
+		"mlkem_key_id":          pub.ActiveKEMKeyID,
+		"matched_existing_node": matchedName,
+		"spawned":               spawned,
+		"node_name":             spawnedName,
+	})
+}
+
+func (s *Server) findNodeNameByID(nodeID string) string {
+	s.mu.RLock()
+	m := s.mesh
+	s.mu.RUnlock()
+	if m == nil {
+		return ""
+	}
+	if existing, ok := m.GetNode(nodeID); ok {
+		return existing.Name()
+	}
+	return ""
+}
+
+func (s *Server) spawnRecoveredNode(name string, kr *crypto.NodeKeyRing) error {
+	s.mu.RLock()
+	m := s.mesh
+	s.mu.RUnlock()
+	if m == nil {
+		return errors.New("mesh not initialized")
+	}
+
+	qCfg := model.QuotaConfig{
+		MaxMessages:                 12,
+		MaxBytes:                    16384,
+		ReservedForCorrections:      3,
+		ReservedBytesForCorrections: 4096,
+		ReceiverMaxIngressMessages:  30,
+		ReceiverMaxIngressBytes:     65536,
+		DayBoundaryUTC:              "00:00Z",
+	}
+
+	n, err := m.SpawnNode(node.Config{
+		Name:        name,
+		BaseDir:     s.dataDir,
+		KeyRing:     kr,
+		QuotaConfig: qCfg,
+		Principal: model.Principal{
+			ID:          "principal:" + strings.ToLower(strings.ReplaceAll(name, " ", "-")),
+			DisplayName: name,
+			Pseudonym:   name,
+			Kind:        model.PrincipalHuman,
+		},
+		TasteProfile: model.TasteProfile{
+			Purpose:        "recovered sovereign node",
+			StyleBiasGuard: true,
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, peer := range m.Nodes() {
+		if peer.ID() == n.ID() || !peer.IsOnline() {
+			continue
+		}
+		_ = m.Connect(n, peer)
+	}
+
+	s.mu.Lock()
+	s.roleMeta[n.ID()] = NodeRoleMeta{
+		Name:        name,
+		RoleEN:      "Recovered Sovereign Node",
+		RoleZH:      "助记词/密钥库恢复节点",
+		Description: "Recovered deterministically from self-custodied 12-word mnemonic or encrypted keystore.",
+		QuotaConfig: qCfg,
+		Color:       "#2fb980",
+		OwnedByMe:   true,
+	}
+	s.mu.Unlock()
+	return nil
 }

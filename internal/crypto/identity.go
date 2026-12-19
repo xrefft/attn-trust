@@ -278,74 +278,40 @@ func DecapsulateMLKEM768(dk *mlkem.DecapsulationKey768, ciphertext []byte) (shar
 // ============================================================================
 
 // NodeKeyRing manages a node's public model.NodeIdentity alongside its private
-// signing keys and ML-KEM-768 decapsulation keys.
+// signing keys, ML-KEM-768 decapsulation keys, and recovery mnemonic (never
+// exposed via PublicIdentity).
 type NodeKeyRing struct {
 	mu          sync.RWMutex
 	Identity    model.NodeIdentity
+	mnemonic    string
 	signingKeys map[string]*KeyPair
 	kemKeys     map[string]*MLKEMKeyPair
 	registry    *AlgorithmRegistry
 }
 
-// GenerateNodeKeyRing creates a new sovereign node with an Ed25519 signing
-// keypair, an ML-KEM-768 post-quantum key-exchange keypair, and a canonical
-// SHA-384 NodeID.
+// GenerateNodeKeyRing creates a new sovereign node backed by a fresh 12-word
+// recovery mnemonic, deterministically deriving its Ed25519 signing keypair,
+// ML-KEM-768 post-quantum key-exchange keypair, and canonical SHA-384 NodeID.
 func GenerateNodeKeyRing(principalID, pseudonym string, taste model.TasteProfile) (*NodeKeyRing, error) {
 	return GenerateNodeKeyRingWithRegistry(principalID, pseudonym, taste, defaultRegistry)
 }
 
-// GenerateNodeKeyRingWithRegistry creates a new NodeKeyRing bound to a specific
-// AlgorithmRegistry.
+// GenerateNodeKeyRingWithRegistry creates a new mnemonic-backed NodeKeyRing
+// bound to a specific AlgorithmRegistry.
 func GenerateNodeKeyRingWithRegistry(principalID, pseudonym string, taste model.TasteProfile, registry *AlgorithmRegistry) (*NodeKeyRing, error) {
-	reg := resolveRegistry(registry)
-	signKP, err := GenerateSigningKeyPair(model.AlgEd25519, reg)
+	phrase, err := GenerateMnemonic()
 	if err != nil {
 		return nil, err
 	}
-	kemKP, err := GenerateMLKEM768KeyPair()
-	if err != nil {
-		return nil, err
-	}
+	return DeriveNodeKeyRingFromMnemonicWithProfile(phrase, "", principalID, pseudonym, taste, registry)
+}
 
-	now := signKP.CreatedAt
-	nodeID := DeriveNodeID(signKP.PublicKey)
-
-	id := model.NodeIdentity{
-		NodeID:         nodeID,
-		PrincipalID:    principalID,
-		Pseudonym:      pseudonym,
-		CreatedAt:      now,
-		ActiveKeyID:    signKP.KeyID,
-		ActiveKEMKeyID: kemKP.KeyID,
-		Keys: []model.KeyRecord{
-			{
-				KeyID:     signKP.KeyID,
-				Algorithm: signKP.Algorithm,
-				Purpose:   model.KeyPurposeSigning,
-				PublicKey: hex.EncodeToString(signKP.PublicKey),
-				CreatedAt: now,
-			},
-			{
-				KeyID:     kemKP.KeyID,
-				Algorithm: model.AlgMLKEM768,
-				Purpose:   model.KeyPurposeKeyExchange,
-				PublicKey: hex.EncodeToString(kemKP.EncapsulationKey.Bytes()),
-				CreatedAt: kemKP.CreatedAt,
-			},
-		},
-		Taste: taste,
-	}
-
-	return &NodeKeyRing{
-		Identity: id,
-		signingKeys: map[string]*KeyPair{
-			signKP.KeyID: signKP,
-		},
-		kemKeys: map[string]*MLKEMKeyPair{
-			kemKP.KeyID: kemKP,
-		},
-		registry: reg,
-	}, nil
+// Mnemonic returns the node's private 12-word recovery phrase. This secret is
+// never included in PublicIdentity().
+func (kr *NodeKeyRing) Mnemonic() string {
+	kr.mu.RLock()
+	defer kr.mu.RUnlock()
+	return kr.mnemonic
 }
 
 // NodeID returns the canonical node identifier.

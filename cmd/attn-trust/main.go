@@ -66,7 +66,7 @@ Usage:
   attn-trust <command> [flags]
 
 Commands:
-  demo [--addr 127.0.0.1:8787]   Launch the offline-capable Web Studio & live 5-node P2P mesh
+  demo [--addr 127.0.0.1:8787] [--data-dir ./data]  Launch the offline-capable Web Workbench & live P2P mesh
   scenarios [--id <id>] [--json] Run one or all 8 Section 17 scenarios on real HTTP P2P nodes
   verify                         Run end-to-end crypto + quota + screening + all-8-scenarios suite
   version                        Print version and cryptographic capabilities
@@ -77,11 +77,12 @@ Commands:
 func runDemo(args []string) error {
 	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address for Web Studio")
+	dataDir := fs.String("data-dir", "", "Optional directory for persistent sovereign node JSONL stores (empty = in-memory)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	srv, err := web.NewServer()
+	srv, err := web.NewServerWithDataDir(*dataDir)
 	if err != nil {
 		return fmt.Errorf("boot web studio: %w", err)
 	}
@@ -93,7 +94,10 @@ func runDemo(args []string) error {
 	if strings.HasPrefix(url, ":") {
 		url = "127.0.0.1" + url
 	}
-	fmt.Printf("Attention-as-Trust Web Studio listening on http://%s\n", url)
+	fmt.Printf("Attention-as-Trust Web Workbench listening on http://%s\n", url)
+	if *dataDir != "" {
+		fmt.Printf("Persistent local data directory enabled for owned nodes: %s\n", *dataDir)
+	}
 	fmt.Println("Live 5-node sovereign HTTP P2P playground booted (nova, atlas, meridian, solaris, sybil-x).")
 	fmt.Println("Press Ctrl+C to shut down cleanly.")
 
