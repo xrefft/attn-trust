@@ -1,0 +1,421 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/session.schema.json",
+  "title": "ATNP Session",
+  "description": "A concrete episode of work or thought evolution separating origin lineage, current responsibility, AI/human attribution, falsifiable claims, artifacts, remediation, and AES-256-GCM selective disclosure.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_id",
+    "origin_session_id",
+    "declared_node_id",
+    "title",
+    "summary",
+    "status",
+    "started_at",
+    "role_claims",
+    "ai_attribution",
+    "privacy_envelope",
+    "version_hash"
+  ],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "origin_session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent_session_id": {
+      "type": "string"
+    },
+    "root_project_id": {
+      "type": "string"
+    },
+    "topic_id": {
+      "type": "string"
+    },
+    "declared_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "summary": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/SessionStatus"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "inherited_what": {
+      "type": "string"
+    },
+    "changed_what": {
+      "type": "string"
+    },
+    "change_rationale": {
+      "type": "string"
+    },
+    "role_claims": {
+      "type": ["array", "null"],
+      "items": {
+        "$ref": "#/$defs/RoleClaim"
+      }
+    },
+    "ai_attribution": {
+      "$ref": "#/$defs/AIAttribution"
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Claim"
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Artifact"
+      }
+    },
+    "failure_remediations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RemediationRecord"
+      }
+    },
+    "acceptance_records": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AcceptanceRecord"
+      }
+    },
+    "total_attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "shown_attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "privacy_envelope": {
+      "$ref": "#/$defs/PrivacyEnvelope"
+    },
+    "version_hash": {
+      "type": "string",
+      "description": "Canonical SHA-384 digest of the session signing view."
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Signature"
+      }
+    }
+  },
+  "$defs": {
+    "SessionStatus": {
+      "type": "string",
+      "enum": [
+        "active",
+        "completed",
+        "failed",
+        "remediated",
+        "disputed"
+      ]
+    },
+    "RoleType": {
+      "type": "string",
+      "enum": [
+        "tasker",
+        "authorizer",
+        "operator",
+        "committer",
+        "reviewer",
+        "collaborator"
+      ]
+    },
+    "ClaimStatus": {
+      "type": "string",
+      "enum": [
+        "asserted",
+        "verified",
+        "challenged",
+        "retracted",
+        "narrowed"
+      ]
+    },
+    "ArtifactKind": {
+      "type": "string",
+      "enum": [
+        "code",
+        "doc",
+        "test_log",
+        "benchmark",
+        "diff",
+        "transcript",
+        "other"
+      ]
+    },
+    "Visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "restricted",
+        "private_local"
+      ]
+    },
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "scope": { "type": "string", "minLength": 1 },
+        "payload_hash": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "RoleClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "principal_id",
+        "node_id",
+        "scope",
+        "declared_at"
+      ],
+      "properties": {
+        "role": { "$ref": "#/$defs/RoleType" },
+        "principal_id": { "type": "string" },
+        "node_id": { "type": "string" },
+        "scope": { "type": "string" },
+        "declared_at": { "type": "string", "format": "date-time" },
+        "disputed": { "type": "boolean" },
+        "dispute_note": { "type": "string" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    },
+    "ModelContribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_name", "role", "summary"],
+      "properties": {
+        "model_name": { "type": "string" },
+        "provider": { "type": "string" },
+        "role": { "type": "string" },
+        "summary": { "type": "string" }
+      }
+    },
+    "HarnessAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "harness_name",
+        "permitted_scope",
+        "requested_by_model",
+        "observed_effect",
+        "executed_at"
+      ],
+      "properties": {
+        "harness_name": { "type": "string" },
+        "permitted_scope": { "type": "string" },
+        "requested_by_model": { "type": "string" },
+        "observed_effect": { "type": "string" },
+        "external_audit_ref": { "type": "string" },
+        "executed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CollaboratorContribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "summary", "confirmed"],
+      "properties": {
+        "node_id": { "type": "string" },
+        "principal_id": { "type": "string" },
+        "summary": { "type": "string" },
+        "confirmed": { "type": "boolean" }
+      }
+    },
+    "AIAttribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["independent_work_supported"],
+      "properties": {
+        "human_judgments": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "model_suggestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ModelContribution" }
+        },
+        "agent_harness_actions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HarnessAction" }
+        },
+        "collaborator_parts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CollaboratorContribution" }
+        },
+        "uncertainty_bounds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "independent_work_supported": { "type": "boolean" },
+        "boundary_notes": { "type": "string" }
+      }
+    },
+    "Claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "status", "created_at"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "statement": { "type": "string" },
+        "premises": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "falsification_criteria": { "type": "string" },
+        "verification_steps": { "type": "string" },
+        "confidence": { "type": "string" },
+        "status": { "$ref": "#/$defs/ClaimStatus" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "content_hash", "size_bytes", "created_at"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/ArtifactKind" },
+        "name": { "type": "string" },
+        "content_hash": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "uri": { "type": "string" },
+        "inline_summary": { "type": "string" },
+        "redacted": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "RemediationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "incident_summary",
+        "root_cause",
+        "fix_summary",
+        "verification_evidence",
+        "occurred_at",
+        "resolved_at"
+      ],
+      "properties": {
+        "incident_summary": { "type": "string" },
+        "root_cause": { "type": "string" },
+        "fix_summary": { "type": "string" },
+        "verification_evidence": { "type": "string" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "resolved_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AcceptanceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acceptor_node_id",
+        "target_version_hash",
+        "checked_scope",
+        "accepted_at"
+      ],
+      "properties": {
+        "acceptor_node_id": { "type": "string" },
+        "target_version_hash": { "type": "string" },
+        "checked_scope": { "type": "string" },
+        "limitations": { "type": "string" },
+        "accepted_at": { "type": "string", "format": "date-time" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    },
+    "DisclosureGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "grantee_node_id",
+        "allowed_scopes",
+        "purpose",
+        "issued_at"
+      ],
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1 },
+        "grantee_node_id": { "type": "string", "minLength": 1 },
+        "allowed_scopes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "purpose": { "type": "string" },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "revoked": { "type": "boolean" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    },
+    "PrivacyEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visibility"],
+      "properties": {
+        "visibility": { "$ref": "#/$defs/Visibility" },
+        "cipher_algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "kem_algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "kem_ciphertext": { "type": "string" },
+        "nonce": { "type": "string" },
+        "encrypted_payload": { "type": "string" },
+        "redacted_fields": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "disclosure_grants": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DisclosureGrant" }
+        },
+        "limitation_notice": { "type": "string" }
+      }
+    }
+  }
+}

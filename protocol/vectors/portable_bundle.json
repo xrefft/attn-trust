@@ -1,0 +1,141 @@
+{
+  "vector_version": "atnp/0.1",
+  "generated_at": "2026-01-15T00:00:00Z",
+  "digest_algorithm": "sha-384",
+  "expected_content_digest": "92e03a9d58583fa70cd0e4c94f95f7edadfdb0dafd16752d95270d35248ffaca3425aa1766729b26fd1473570edc94bc",
+  "expected_content_digest_prefixed": "sha384:92e03a9d58583fa70cd0e4c94f95f7edadfdb0dafd16752d95270d35248ffaca3425aa1766729b26fd1473570edc94bc",
+  "digest_input_canonical_json": "{\"bundle_version\":\"attn-trust/portable-bundle/v1\",\"exported_at\":\"2026-01-15T00:00:00Z\",\"subject_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"identity\":{\"node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"principal_id\":\"principal:atnp-golden\",\"pseudonym\":\"atnp-golden\",\"created_at\":\"2026-01-15T00:00:00Z\",\"active_key_id\":\"key:fefe72500aa7fdae048e711ca9307163\",\"keys\":[{\"key_id\":\"key:fefe72500aa7fdae048e711ca9307163\",\"algorithm\":\"ed25519\",\"purpose\":\"signing\",\"public_key\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"created_at\":\"2026-01-15T00:00:00Z\",\"revoked\":false}],\"taste\":{\"purpose\":\"ATNP/0.1 deterministic conformance reference node\",\"style_bias_guard\":true,\"updated_at\":\"2026-01-15T00:00:00Z\"}},\"sessions\":[{\"session_id\":\"sess-atnp-golden-0001\",\"origin_session_id\":\"sess-atnp-golden-0001\",\"topic_id\":\"topic-atnp-golden-0001\",\"declared_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"title\":\"ATNP/0.1 Deterministic Conformance Session\",\"summary\":\"Verifiable golden session vector with explicit AI attribution and falsifiable claim.\",\"status\":\"completed\",\"started_at\":\"2026-01-15T00:00:00Z\",\"role_claims\":[{\"role\":\"committer\",\"principal_id\":\"principal:atnp-golden\",\"node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"scope\":\"full_session\",\"declared_at\":\"2026-01-15T00:00:00Z\"}],\"ai_attribution\":{\"human_judgments\":[\"Reviewed protocol invariants and signed canonical digest\"],\"uncertainty_bounds\":[\"Applies only to ATNP/0.1 canonical wire profile\"],\"independent_work_supported\":true},\"claims\":[{\"id\":\"claim-atnp-golden-0001\",\"statement\":\"Deterministic SHA-384 canonical hashing produces identical digests across languages.\",\"falsification_criteria\":\"Any compliant implementation producing a different SHA-384 hex digest for the same canonical JSON.\",\"status\":\"asserted\",\"created_at\":\"2026-01-15T00:00:00Z\"}],\"privacy_envelope\":{\"visibility\":\"public\"},\"version_hash\":\"sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b\",\"signatures\":[{\"signer_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"key_id\":\"key:fefe72500aa7fdae048e711ca9307163\",\"algorithm\":\"ed25519\",\"scope\":\"session:v1\",\"payload_hash\":\"sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b\",\"value\":\"VqOxovJq9tVuON90uYBX/8BVe5OhNZRumPKco8cjmtyLzVfBa9ptmFPbPN+uODRcHMeXdu8DSBIpCc6K9ziSAQ==\",\"signed_at\":\"2026-01-15T00:00:00Z\"}]}],\"topics\":[{\"topic_id\":\"topic-atnp-golden-0001\",\"owner_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"visibility\":\"public\",\"kind\":\"claim\",\"title\":\"ATNP/0.1 Interoperability Verification\",\"description\":\"Public topic for verifying deterministic ATNP/0.1 portable reputation bundles.\",\"tags\":[\"atnp\",\"conformance\",\"interoperability\"],\"accepting_requests\":true,\"created_at\":\"2026-01-15T00:00:00Z\",\"updated_at\":\"2026-01-15T00:00:00Z\"}],\"challenges\":[{\"challenge_id\":\"ch-atnp-golden-0001\",\"challenger_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"challenger_trust_at_filing\":0,\"review_session_id\":\"sess-atnp-golden-0001\",\"target_id\":\"sess-atnp-golden-0001\",\"target_kind\":\"session\",\"target_version_hash\":\"sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b\",\"challenged_premise\":\"Verify that portable reputation bundles preserve challenges alongside completed sessions.\",\"checked_scope\":\"canonical_json_and_sha384_bundle_digest\",\"evidence\":[{\"id\":\"ev-atnp-golden-0001\",\"kind\":\"reproduction\",\"summary\":\"Independent recomputation of bundle SHA-384 digest.\",\"independent_source\":true}],\"status\":\"open\",\"created_at\":\"2026-01-15T00:00:00Z\",\"updated_at\":\"2026-01-15T00:00:00Z\",\"signature\":{\"signer_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"key_id\":\"key:fefe72500aa7fdae048e711ca9307163\",\"algorithm\":\"ed25519\",\"scope\":\"challenge:v1\",\"payload_hash\":\"sha384:7b5d699105ab60a91bfce8819d6bbd6c5fe1d924ee76dcb3e18107a530ed25c9aeb9aed6b7268e6f3f3396162abb4dcb\",\"value\":\"bh7pH8b7JsoIne707caCIHvKD4ixJHwifReHYst2lPWjByPVaWfxYC/fm/xQHqG2fNj8A2sXcfx3MqA189H5DA==\",\"signed_at\":\"2026-01-15T00:00:00Z\"}}],\"content_digest\":\"\"}",
+  "bundle": {
+    "bundle_version": "attn-trust/portable-bundle/v1",
+    "exported_at": "2026-01-15T00:00:00Z",
+    "subject_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+    "identity": {
+      "node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+      "principal_id": "principal:atnp-golden",
+      "pseudonym": "atnp-golden",
+      "created_at": "2026-01-15T00:00:00Z",
+      "active_key_id": "key:fefe72500aa7fdae048e711ca9307163",
+      "keys": [
+        {
+          "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+          "algorithm": "ed25519",
+          "purpose": "signing",
+          "public_key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+          "created_at": "2026-01-15T00:00:00Z",
+          "revoked": false
+        }
+      ],
+      "taste": {
+        "purpose": "ATNP/0.1 deterministic conformance reference node",
+        "style_bias_guard": true,
+        "updated_at": "2026-01-15T00:00:00Z"
+      }
+    },
+    "sessions": [
+      {
+        "session_id": "sess-atnp-golden-0001",
+        "origin_session_id": "sess-atnp-golden-0001",
+        "topic_id": "topic-atnp-golden-0001",
+        "declared_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+        "title": "ATNP/0.1 Deterministic Conformance Session",
+        "summary": "Verifiable golden session vector with explicit AI attribution and falsifiable claim.",
+        "status": "completed",
+        "started_at": "2026-01-15T00:00:00Z",
+        "role_claims": [
+          {
+            "role": "committer",
+            "principal_id": "principal:atnp-golden",
+            "node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+            "scope": "full_session",
+            "declared_at": "2026-01-15T00:00:00Z"
+          }
+        ],
+        "ai_attribution": {
+          "human_judgments": [
+            "Reviewed protocol invariants and signed canonical digest"
+          ],
+          "uncertainty_bounds": [
+            "Applies only to ATNP/0.1 canonical wire profile"
+          ],
+          "independent_work_supported": true
+        },
+        "claims": [
+          {
+            "id": "claim-atnp-golden-0001",
+            "statement": "Deterministic SHA-384 canonical hashing produces identical digests across languages.",
+            "falsification_criteria": "Any compliant implementation producing a different SHA-384 hex digest for the same canonical JSON.",
+            "status": "asserted",
+            "created_at": "2026-01-15T00:00:00Z"
+          }
+        ],
+        "privacy_envelope": {
+          "visibility": "public"
+        },
+        "version_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+        "signatures": [
+          {
+            "signer_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+            "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+            "algorithm": "ed25519",
+            "scope": "session:v1",
+            "payload_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+            "value": "VqOxovJq9tVuON90uYBX/8BVe5OhNZRumPKco8cjmtyLzVfBa9ptmFPbPN+uODRcHMeXdu8DSBIpCc6K9ziSAQ==",
+            "signed_at": "2026-01-15T00:00:00Z"
+          }
+        ]
+      }
+    ],
+    "topics": [
+      {
+        "topic_id": "topic-atnp-golden-0001",
+        "owner_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+        "visibility": "public",
+        "kind": "claim",
+        "title": "ATNP/0.1 Interoperability Verification",
+        "description": "Public topic for verifying deterministic ATNP/0.1 portable reputation bundles.",
+        "tags": [
+          "atnp",
+          "conformance",
+          "interoperability"
+        ],
+        "accepting_requests": true,
+        "created_at": "2026-01-15T00:00:00Z",
+        "updated_at": "2026-01-15T00:00:00Z"
+      }
+    ],
+    "challenges": [
+      {
+        "challenge_id": "ch-atnp-golden-0001",
+        "challenger_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+        "challenger_trust_at_filing": 0,
+        "review_session_id": "sess-atnp-golden-0001",
+        "target_id": "sess-atnp-golden-0001",
+        "target_kind": "session",
+        "target_version_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+        "challenged_premise": "Verify that portable reputation bundles preserve challenges alongside completed sessions.",
+        "checked_scope": "canonical_json_and_sha384_bundle_digest",
+        "evidence": [
+          {
+            "id": "ev-atnp-golden-0001",
+            "kind": "reproduction",
+            "summary": "Independent recomputation of bundle SHA-384 digest.",
+            "independent_source": true
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-01-15T00:00:00Z",
+        "updated_at": "2026-01-15T00:00:00Z",
+        "signature": {
+          "signer_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+          "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+          "algorithm": "ed25519",
+          "scope": "challenge:v1",
+          "payload_hash": "sha384:7b5d699105ab60a91bfce8819d6bbd6c5fe1d924ee76dcb3e18107a530ed25c9aeb9aed6b7268e6f3f3396162abb4dcb",
+          "value": "bh7pH8b7JsoIne707caCIHvKD4ixJHwifReHYst2lPWjByPVaWfxYC/fm/xQHqG2fNj8A2sXcfx3MqA189H5DA==",
+          "signed_at": "2026-01-15T00:00:00Z"
+        }
+      }
+    ],
+    "content_digest": "92e03a9d58583fa70cd0e4c94f95f7edadfdb0dafd16752d95270d35248ffaca3425aa1766729b26fd1473570edc94bc"
+  }
+}

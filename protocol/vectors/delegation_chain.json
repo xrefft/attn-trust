@@ -1,0 +1,173 @@
+{
+  "vector_version": "atnp/0.1",
+  "generated_at": "2026-01-15T00:00:00Z",
+  "cold_root": {
+    "mnemonic": "acorn actor adapt agate agree ahead alder alert amber among ample fjord",
+    "root_node_id": "node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b",
+    "root_key_id": "key:832a3ed110a301a2a28b0b72a3f06ef2",
+    "root_public_key_hex": "f944aee6fcfc5697147fb29b410ebe9bd9edbefd5d1e9d2908680b3fe6036168"
+  },
+  "hot_operational": {
+    "ed25519_seed_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+    "operational_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+    "operational_key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+    "operational_public_key_hex": "7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b"
+  },
+  "delegation_session": {
+    "id": "del-atnp-golden-0001",
+    "root_node_id": "node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b",
+    "root_public_key": "f944aee6fcfc5697147fb29b410ebe9bd9edbefd5d1e9d2908680b3fe6036168",
+    "operational_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+    "operational_key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+    "operational_public_key": "7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b",
+    "device_label": "hot-ops-workstation-01",
+    "allowed_scopes": [
+      "manage_topics",
+      "manage_budgets",
+      "send_messages",
+      "publish_sessions",
+      "grant_limited_attention",
+      "submit_challenges"
+    ],
+    "forbidden_scopes": [
+      "modify_root_identity",
+      "issue_unbounded_delegation",
+      "override_hard_quota_cap"
+    ],
+    "issued_at": "2026-01-15T00:00:00Z",
+    "expires_at": "2026-02-14T00:00:00Z",
+    "version_hash": "sha384:6980d4a48c82469b9a0aa4d511bda3b6a7aa2701296610f275578c80ddb162e5fa7b5bcbf7a475cfadad64a2ed20282e",
+    "root_signature": {
+      "signer_node_id": "node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b",
+      "key_id": "key:832a3ed110a301a2a28b0b72a3f06ef2",
+      "algorithm": "ed25519",
+      "scope": "delegation_session:v1",
+      "payload_hash": "sha384:6980d4a48c82469b9a0aa4d511bda3b6a7aa2701296610f275578c80ddb162e5fa7b5bcbf7a475cfadad64a2ed20282e",
+      "value": "P0+RB3jXG/p0a0CR5dqXMVG4FjsYz1BOH+Y6l9ZVsGjQJpiA3uyDsVrc8mlHrwYrs9MYdxjT+2jBva4zsgNcAA==",
+      "signed_at": "2026-01-15T00:00:00Z"
+    }
+  },
+  "delegation_signing_view_canonical_json": "{\"id\":\"del-atnp-golden-0001\",\"root_node_id\":\"node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b\",\"root_public_key\":\"f944aee6fcfc5697147fb29b410ebe9bd9edbefd5d1e9d2908680b3fe6036168\",\"operational_node_id\":\"node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9\",\"operational_key_id\":\"key:6ef234ef6b4338bb7c769d37378bd9c9\",\"operational_public_key\":\"7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b\",\"device_label\":\"hot-ops-workstation-01\",\"allowed_scopes\":[\"manage_topics\",\"manage_budgets\",\"send_messages\",\"publish_sessions\",\"grant_limited_attention\",\"submit_challenges\"],\"forbidden_scopes\":[\"modify_root_identity\",\"issue_unbounded_delegation\",\"override_hard_quota_cap\"],\"issued_at\":\"2026-01-15T00:00:00Z\",\"expires_at\":\"2026-02-14T00:00:00Z\"}",
+  "revocation_session": {
+    "id": "revsess-atnp-golden-0001",
+    "delegation_id": "del-atnp-golden-0001",
+    "root_node_id": "node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b",
+    "root_public_key": "f944aee6fcfc5697147fb29b410ebe9bd9edbefd5d1e9d2908680b3fe6036168",
+    "operational_key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+    "effective_at": "2026-01-20T00:00:00Z",
+    "reason": "hot_device_compromised_rotation_test",
+    "version_hash": "sha384:78ef69cb1f3611e329b448f55a916db5c40cc5fdc021daa6845cf9f45154c842d8057bd1335aa5303b29af1e567fa6f6",
+    "root_signature": {
+      "signer_node_id": "node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b",
+      "key_id": "key:832a3ed110a301a2a28b0b72a3f06ef2",
+      "algorithm": "ed25519",
+      "scope": "revocation_session:v1",
+      "payload_hash": "sha384:78ef69cb1f3611e329b448f55a916db5c40cc5fdc021daa6845cf9f45154c842d8057bd1335aa5303b29af1e567fa6f6",
+      "value": "QKcuqIDqghGDtGJnizkbb6Gh54zsGD6e0EGDSaBlQq4deHRitOW1PuMgta6ar1q+1lSlMQpWEPk279CfbSslDw==",
+      "signed_at": "2026-01-20T00:00:00Z"
+    }
+  },
+  "revocation_signing_view_canonical_json": "{\"id\":\"revsess-atnp-golden-0001\",\"delegation_id\":\"del-atnp-golden-0001\",\"root_node_id\":\"node:e95e4ad48ee58dac38c6d9839a60e5dbdf6fc079c22e047b\",\"root_public_key\":\"f944aee6fcfc5697147fb29b410ebe9bd9edbefd5d1e9d2908680b3fe6036168\",\"operational_key_id\":\"key:6ef234ef6b4338bb7c769d37378bd9c9\",\"effective_at\":\"2026-01-20T00:00:00Z\",\"reason\":\"hot_device_compromised_rotation_test\"}",
+  "verification_cases": [
+    {
+      "name": "allowed_scope_active",
+      "description": "Allowed operational scope signed within active delegation window without revocation.",
+      "scope": "publish_sessions",
+      "signed_at": "2026-01-16T00:00:00Z",
+      "include_revocation": false,
+      "payload_hash": "sha384:f715cd6eec5b90d6a4fc68d231ae41b91280a7a6f3072233af78f34bdcaae83434f820e0c8593237c7593bb728203039",
+      "operational_signature": {
+        "signer_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+        "key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+        "algorithm": "ed25519",
+        "scope": "session:v1",
+        "payload_hash": "sha384:f715cd6eec5b90d6a4fc68d231ae41b91280a7a6f3072233af78f34bdcaae83434f820e0c8593237c7593bb728203039",
+        "value": "EeRudyTkLj4zasjPYuMp2oCcrtFq8juZHBZ8vt7L70K0Jz90gqntpmqti358rhP5gfVkgzhZz60DmxdxFKUbAg==",
+        "signed_at": "2026-01-16T00:00:00Z"
+      },
+      "expected_valid": true,
+      "expected_historical_pre_revocation": false,
+      "expected_reason": "valid delegated operational signature"
+    },
+    {
+      "name": "forbidden_root_scope_rejected",
+      "description": "Root-only forbidden scope modify_root_identity MUST be rejected even with valid hot signature.",
+      "scope": "modify_root_identity",
+      "signed_at": "2026-01-16T00:00:00Z",
+      "include_revocation": false,
+      "payload_hash": "sha384:50e356d6efba1b44263f85e84e8acbd22bc4796eb9dfa3685af62c10564fc7e911d1b9e169d7cf97d7b74c174046208b",
+      "operational_signature": {
+        "signer_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+        "key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+        "algorithm": "ed25519",
+        "scope": "session:v1",
+        "payload_hash": "sha384:50e356d6efba1b44263f85e84e8acbd22bc4796eb9dfa3685af62c10564fc7e911d1b9e169d7cf97d7b74c174046208b",
+        "value": "zG9xRlnS5GwNZaitwqSype4RTpwK3BSSy8cfbj/ZI6SaVVAz6J7VA6OgAkXmfDvAV2McDq7fr1nOx+zzKUiEAQ==",
+        "signed_at": "2026-01-16T00:00:00Z"
+      },
+      "expected_valid": false,
+      "expected_historical_pre_revocation": false,
+      "expected_reason": "scope \"modify_root_identity\" is a forbidden root-only scope"
+    },
+    {
+      "name": "pre_revocation_historical_valid",
+      "description": "Operational signature strictly before revocation effective_at remains valid historical work.",
+      "scope": "publish_sessions",
+      "signed_at": "2026-01-19T12:00:00Z",
+      "include_revocation": true,
+      "payload_hash": "sha384:3722f8bffb02cabcc3d572dc2cc4af51b90885d2daa69010107aa827cc47d7260604c0138dff81fa999dab1af345eb90",
+      "operational_signature": {
+        "signer_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+        "key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+        "algorithm": "ed25519",
+        "scope": "session:v1",
+        "payload_hash": "sha384:3722f8bffb02cabcc3d572dc2cc4af51b90885d2daa69010107aa827cc47d7260604c0138dff81fa999dab1af345eb90",
+        "value": "O6Hd9An79umadWfhWpmGxkYlZHFrPgT21zKD/ev/SrQJU3FqdpLTK0okmcMScRDOr3R2D1X8cUrv1dbSz4DwDA==",
+        "signed_at": "2026-01-19T12:00:00Z"
+      },
+      "expected_valid": true,
+      "expected_historical_pre_revocation": true,
+      "expected_reason": "valid historical work signed before revocation effective_at 2026-01-20T00:00:00Z"
+    },
+    {
+      "name": "post_revocation_rejected",
+      "description": "Operational signature at or after revocation effective_at MUST be rejected.",
+      "scope": "publish_sessions",
+      "signed_at": "2026-01-20T00:00:00Z",
+      "include_revocation": true,
+      "payload_hash": "sha384:ad52a47ac9673bcd9bf0083af4e0fbab5324872f091685cceae49f34e12cdc8beaf0e8a9196826f302fe091c96999a50",
+      "operational_signature": {
+        "signer_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+        "key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+        "algorithm": "ed25519",
+        "scope": "session:v1",
+        "payload_hash": "sha384:ad52a47ac9673bcd9bf0083af4e0fbab5324872f091685cceae49f34e12cdc8beaf0e8a9196826f302fe091c96999a50",
+        "value": "6blH6YEnke2LeUQUoW2NZ2SVcjJ3QD1/PTEpszyI1xWn0GfQYkth5nICbrfEYk+ETPM3sfKGlN1GSa/x0C+QBA==",
+        "signed_at": "2026-01-20T00:00:00Z"
+      },
+      "expected_valid": false,
+      "expected_historical_pre_revocation": false,
+      "expected_reason": "delegation revoked at 2026-01-20T00:00:00Z (hot_device_compromised_rotation_test); signature at 2026-01-20T00:00:00Z rejected"
+    },
+    {
+      "name": "post_expiry_rejected",
+      "description": "Operational signature after delegation expires_at MUST be rejected.",
+      "scope": "publish_sessions",
+      "signed_at": "2026-02-15T00:00:00Z",
+      "include_revocation": false,
+      "payload_hash": "sha384:75dd05c5832eea93f3438c05ce13ea990f7e4074a9925602703494fd796f6b6680c0ba092eb84bbd7941fa323ac54108",
+      "operational_signature": {
+        "signer_node_id": "node:c044b1eaf97b1359a9aae04dd80271da1d213487fe0137f9",
+        "key_id": "key:6ef234ef6b4338bb7c769d37378bd9c9",
+        "algorithm": "ed25519",
+        "scope": "session:v1",
+        "payload_hash": "sha384:75dd05c5832eea93f3438c05ce13ea990f7e4074a9925602703494fd796f6b6680c0ba092eb84bbd7941fa323ac54108",
+        "value": "DyVkomOXLhA50/nDHKbqNVZ++aWkwD2JI6ZhjprN0nNfZaBDOgrP2OMVLfmHrB4K+tviShC0IuJS5cfYiGW+BQ==",
+        "signed_at": "2026-02-15T00:00:00Z"
+      },
+      "expected_valid": false,
+      "expected_historical_pre_revocation": false,
+      "expected_reason": "signed_at 2026-02-15T00:00:00Z outside delegation window [2026-01-15T00:00:00Z, 2026-02-14T00:00:00Z]"
+    }
+  ]
+}

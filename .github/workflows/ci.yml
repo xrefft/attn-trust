@@ -17,6 +17,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Vet
         run: go vet ./...
@@ -26,3 +27,22 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+      - name: End-to-End Verification Suite
+        run: go run ./cmd/attn-trust verify
+
+      - name: ATNP/0.1 Live-Node Conformance Suite
+        run: go run ./cmd/attn-trust conformance
+
+      - name: Verify Golden Test Vectors (Go)
+        run: go run ./cmd/attn-trust vectors --verify-only
+
+  protocol-conformance:
+    name: Cross-Language Protocol Conformance (Python 3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify ATNP/0.1 Schemas & Golden Vectors (Python 3 stdlib)
+        run: python3 protocol/conformance/verify_vectors.py --require-vectors

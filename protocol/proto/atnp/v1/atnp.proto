@@ -1,0 +1,662 @@
+// ATNP/0.1 — Attention-as-Trust Network Protocol (Protocol Buffers v3)
+// Canonical wire messages, enums, and P2P RPC service definitions.
+//
+// Normative RFCs: protocol/spec/ATNP-0001..0005.md
+// JSON Schemas:   protocol/schema/*.schema.json
+
+syntax = "proto3";
+
+package atnp.v1;
+
+option go_package = "github.com/xrefft/attn-trust/protocol/proto/atnp/v1;atnpv1";
+
+// ============================================================================
+// Core Enumerations
+// ============================================================================
+
+enum PrincipalKind {
+  PRINCIPAL_KIND_UNSPECIFIED = 0;
+  PRINCIPAL_KIND_HUMAN = 1;
+  PRINCIPAL_KIND_ORGANIZATION = 2;
+  PRINCIPAL_KIND_AGENT_COLLECTIVE = 3;
+  PRINCIPAL_KIND_PSEUDONYM = 4;
+}
+
+enum KeyAlgorithm {
+  KEY_ALGORITHM_UNSPECIFIED = 0;
+  KEY_ALGORITHM_ED25519 = 1;
+  KEY_ALGORITHM_ML_KEM_768 = 2;
+  KEY_ALGORITHM_ML_DSA_65 = 3;
+  KEY_ALGORITHM_SLH_DSA = 4;
+  KEY_ALGORITHM_SHA384 = 5;
+  KEY_ALGORITHM_AES_256_GCM = 6;
+}
+
+enum KeyPurpose {
+  KEY_PURPOSE_UNSPECIFIED = 0;
+  KEY_PURPOSE_SIGNING = 1;
+  KEY_PURPOSE_KEY_EXCHANGE = 2;
+  KEY_PURPOSE_OFFLINE_ROOT = 3;
+}
+
+enum DelegationScope {
+  DELEGATION_SCOPE_UNSPECIFIED = 0;
+  // Operational scopes allowed on a hot node:
+  DELEGATION_SCOPE_MANAGE_TOPICS = 1;
+  DELEGATION_SCOPE_MANAGE_BUDGETS = 2;
+  DELEGATION_SCOPE_SEND_MESSAGES = 3;
+  DELEGATION_SCOPE_PUBLISH_SESSIONS = 4;
+  DELEGATION_SCOPE_GRANT_LIMITED_ATTENTION = 5;
+  DELEGATION_SCOPE_SUBMIT_CHALLENGES = 6;
+  // Root-only forbidden scopes (MUST NEVER be granted in allowed_scopes):
+  DELEGATION_SCOPE_MODIFY_ROOT_IDENTITY = 100;
+  DELEGATION_SCOPE_ISSUE_UNBOUNDED_DELEGATION = 101;
+  DELEGATION_SCOPE_OVERRIDE_HARD_QUOTA_CAP = 102;
+}
+
+enum Visibility {
+  VISIBILITY_UNSPECIFIED = 0;
+  VISIBILITY_PUBLIC = 1;
+  VISIBILITY_RESTRICTED = 2;
+  VISIBILITY_PRIVATE_LOCAL = 3;
+}
+
+enum TopicKind {
+  TOPIC_KIND_UNSPECIFIED = 0;
+  TOPIC_KIND_OBSERVATION = 1;
+  TOPIC_KIND_QUESTION = 2;
+  TOPIC_KIND_RESULT = 3;
+  TOPIC_KIND_METHOD = 4;
+  TOPIC_KIND_CLAIM = 5;
+  TOPIC_KIND_REBUTTAL = 6;
+}
+
+enum CitationIntent {
+  CITATION_INTENT_UNSPECIFIED = 0;
+  CITATION_INTENT_ENDORSE = 1;
+  CITATION_INTENT_DISPUTE = 2;
+  CITATION_INTENT_VERIFY = 3;
+  CITATION_INTENT_WARN = 4;
+}
+
+enum MessageKind {
+  MESSAGE_KIND_UNSPECIFIED = 0;
+  MESSAGE_KIND_ORIGINAL = 1;
+  MESSAGE_KIND_REPLY = 2;
+  MESSAGE_KIND_REQUEST = 3;
+  MESSAGE_KIND_RECOMMENDATION = 4;
+  MESSAGE_KIND_CITATION = 5;
+  MESSAGE_KIND_FORWARD = 6;
+  MESSAGE_KIND_CHALLENGE = 7;
+  MESSAGE_KIND_CORRECTION = 8;
+  MESSAGE_KIND_SUMMARY = 9;
+  MESSAGE_KIND_LINK = 10;
+  MESSAGE_KIND_ATTACHMENT = 11;
+  MESSAGE_KIND_ROOT_PROJECT_SHARE = 12;
+  MESSAGE_KIND_PULL_RESPONSE = 13;
+}
+
+enum ScreenDecision {
+  SCREEN_DECISION_UNSPECIFIED = 0;
+  SCREEN_DECISION_ACCEPT_NOVEL = 1;
+  SCREEN_DECISION_DEDUP_SYBIL_CLUSTER = 2;
+  SCREEN_DECISION_CLUSTER_INDEPENDENT = 3;
+  SCREEN_DECISION_APPEND_DELTA = 4;
+  SCREEN_DECISION_PRESERVE_CONTRADICTION = 5;
+  SCREEN_DECISION_TRUSTED_EXCEPTION = 6;
+  SCREEN_DECISION_REJECT_BUDGET_EXCEEDED = 7;
+}
+
+enum ChallengeStatus {
+  CHALLENGE_STATUS_UNSPECIFIED = 0;
+  CHALLENGE_STATUS_OPEN = 1;
+  CHALLENGE_STATUS_RESPONDED = 2;
+  CHALLENGE_STATUS_RETRACTED = 3;
+  CHALLENGE_STATUS_REVISED = 4;
+  CHALLENGE_STATUS_UPHELD = 5;
+}
+
+enum AttentionCapability {
+  ATTENTION_CAPABILITY_UNSPECIFIED = 0;
+  ATTENTION_CAPABILITY_READ_SUMMARY = 1;
+  ATTENTION_CAPABILITY_READ_FULL_SESSION = 2;
+  ATTENTION_CAPABILITY_PIN_ROOT_PROJECT = 3;
+  ATTENTION_CAPABILITY_REPRODUCE = 4;
+  ATTENTION_CAPABILITY_RECOMMEND = 5;
+  ATTENTION_CAPABILITY_ALLOCATE_COMPUTE = 6;
+}
+
+enum AttentionPurpose {
+  ATTENTION_PURPOSE_UNSPECIFIED = 0;
+  ATTENTION_PURPOSE_LEARN = 1;
+  ATTENTION_PURPOSE_VERIFY = 2;
+  ATTENTION_PURPOSE_COLLABORATE = 3;
+  // MUST ALWAYS pair with counts_as_endorsement = false (ATNP-0004 §3):
+  ATTENTION_PURPOSE_INVESTIGATE_RISK = 4;
+  ATTENTION_PURPOSE_REPRODUCE = 5;
+  ATTENTION_PURPOSE_HELP_COLD_TOPIC = 6;
+  ATTENTION_PURPOSE_EXPLORE = 7;
+}
+
+// ============================================================================
+// 1. Identity, Signatures & Cold-Root Custody (ATNP-0001, ATNP-0002)
+// ============================================================================
+
+message Signature {
+  string signer_node_id = 1;
+  string key_id = 2;
+  string algorithm = 3;    // e.g. "ed25519", "ml-dsa-65"
+  string scope = 4;        // e.g. "session:v1", "delegation_session:v1"
+  string payload_hash = 5; // "sha384:<96-hex>"
+  string value = 6;        // base64-encoded signature bytes
+  string signed_at = 7;    // RFC 3339 UTC
+}
+
+message KeyRecord {
+  string key_id = 1;
+  string algorithm = 2;
+  string purpose = 3;
+  string public_key = 4; // hex-encoded public key bytes
+  string created_at = 5;
+  string expires_at = 6;
+  bool revoked = 7;
+  string revoked_at = 8;
+  string revocation_reason = 9;
+}
+
+message KeyRotationEvent {
+  string id = 1;
+  string node_id = 2;
+  string old_key_id = 3;
+  string new_key_id = 4;
+  string new_algorithm = 5;
+  string new_public_key = 6;
+  string reason = 7;
+  string effective_at = 8;
+  Signature old_key_signature = 9;
+  Signature new_key_signature = 10;
+  repeated Signature co_signatures = 11;
+}
+
+message Revocation {
+  string id = 1;
+  string node_id = 2;
+  string key_id = 3;
+  string reason = 4;
+  string revoked_at = 5;
+  string history_cutoff_at = 6;
+  Signature signature = 7;
+  repeated Signature witness_signatures = 8;
+}
+
+message TasteProfile {
+  string system_prompt = 1;
+  string purpose = 2;
+  repeated string preferred_signals = 3;
+  repeated string anti_patterns = 4;
+  bool style_bias_guard = 5;
+  string updated_at = 6;
+}
+
+message NodeIdentity {
+  string node_id = 1;
+  string principal_id = 2;
+  string pseudonym = 3;
+  string created_at = 4;
+  string active_key_id = 5;
+  string active_kem_key_id = 6;
+  string offline_root_key_hint = 7;
+  repeated KeyRecord keys = 8;
+  repeated KeyRotationEvent rotations = 9;
+  repeated Revocation revocations = 10;
+  TasteProfile taste = 11;
+  repeated string public_topic_ids = 12;
+}
+
+message ChallengeProof {
+  string challenge_id = 1;
+  string nonce = 2;
+  string challenger_id = 3;
+  string responder_id = 4;
+  string key_id = 5;
+  string algorithm = 6;
+  string issued_at = 7;
+  string signed_at = 8;
+  string signature = 9;
+}
+
+message DelegationSession {
+  string id = 1;
+  string root_node_id = 2;
+  string root_public_key = 3;
+  string operational_node_id = 4;
+  string operational_key_id = 5;
+  string operational_public_key = 6;
+  string operational_mlkem_key_id = 7;
+  string device_label = 8;
+  repeated DelegationScope allowed_scopes = 9;
+  repeated DelegationScope forbidden_scopes = 10;
+  string issued_at = 11;
+  string expires_at = 12;
+  string version_hash = 13;
+  Signature root_signature = 14;
+}
+
+message RevocationSession {
+  string id = 1;
+  string delegation_id = 2;
+  string root_node_id = 3;
+  string root_public_key = 4;
+  string operational_key_id = 5;
+  string effective_at = 6;
+  string reason = 7;
+  string version_hash = 8;
+  Signature root_signature = 9;
+}
+
+// ============================================================================
+// 2. Sessions, Privacy, Topics & Trust (ATNP-0001, ATNP-0004)
+// ============================================================================
+
+message RoleClaim {
+  string role = 1;
+  string principal_id = 2;
+  string node_id = 3;
+  string scope = 4;
+  string declared_at = 5;
+  bool disputed = 6;
+  string dispute_note = 7;
+  Signature signature = 8;
+}
+
+message DisclosureGrant {
+  string grant_id = 1;
+  string grantee_node_id = 2;
+  repeated string allowed_scopes = 3;
+  string purpose = 4;
+  string issued_at = 5;
+  string expires_at = 6;
+  bool revoked = 7;
+  Signature signature = 8;
+}
+
+message PrivacyEnvelope {
+  Visibility visibility = 1;
+  string cipher_algorithm = 2;
+  string kem_algorithm = 3;
+  string kem_ciphertext = 4;
+  string nonce = 5;
+  string encrypted_payload = 6;
+  repeated string redacted_fields = 7;
+  repeated DisclosureGrant disclosure_grants = 8;
+  string limitation_notice = 9;
+}
+
+message Claim {
+  string id = 1;
+  string statement = 2;
+  repeated string premises = 3;
+  string falsification_criteria = 4;
+  string verification_steps = 5;
+  string confidence = 6;
+  string status = 7;
+  string created_at = 8;
+}
+
+message Artifact {
+  string id = 1;
+  string kind = 2;
+  string name = 3;
+  string content_hash = 4;
+  int64 size_bytes = 5;
+  string uri = 6;
+  string inline_summary = 7;
+  bool redacted = 8;
+  string created_at = 9;
+}
+
+message Session {
+  string session_id = 1;
+  string origin_session_id = 2;
+  string parent_session_id = 3;
+  string root_project_id = 4;
+  string topic_id = 5;
+  string declared_node_id = 6;
+  string title = 7;
+  string summary = 8;
+  string status = 9;
+  string started_at = 10;
+  string completed_at = 11;
+  repeated RoleClaim role_claims = 12;
+  repeated Claim claims = 13;
+  repeated Artifact artifacts = 14;
+  int32 total_attempts = 15;
+  int32 shown_attempts = 16;
+  PrivacyEnvelope privacy_envelope = 17;
+  string version_hash = 18;
+  repeated Signature signatures = 19;
+}
+
+message Topic {
+  string topic_id = 1;
+  string owner_node_id = 2;
+  Visibility visibility = 3;
+  TopicKind kind = 4;
+  string title = 5;
+  string description = 6;
+  repeated string tags = 7;
+  bool accepting_requests = 8;
+  string privacy_leak_warning = 9;
+  string created_at = 10;
+  string updated_at = 11;
+}
+
+message ProvenanceHop {
+  string node_id = 1;
+  string role = 2;
+  bool verified_original = 3;
+  bool shared_interest_with_target = 4;
+  string shared_interest_note = 5;
+  string timestamp = 6;
+  Signature signature = 7;
+}
+
+message TrustDimensions {
+  double competence = 1;
+  double honesty = 2;
+  double interest_alignment = 3;
+  double domain_judgment = 4;
+  double helpfulness = 5;
+  double compute_capacity = 6;
+}
+
+message TrustEdge {
+  string edge_id = 1;
+  string from_node_id = 2;
+  string to_node_id = 3;
+  string topic_scope = 4;
+  double trust_level = 5;
+  TrustDimensions dimensions = 6;
+  repeated string evidence_refs = 7;
+  repeated ProvenanceHop provenance = 8;
+  bool accepts_evidence_not_conclusion = 9;
+  string conflict_of_interest_note = 10;
+  string created_at = 11;
+  string updated_at = 12;
+  bool revoked = 13;
+  string revoked_at = 14;
+  string revocation_reason = 15;
+  Signature signature = 16;
+}
+
+// ============================================================================
+// 3. Propagation, Quotas, Screening, Challenges & Root Projects (ATNP-0003..0004)
+// ============================================================================
+
+message PropagationMessage {
+  string message_id = 1;
+  MessageKind kind = 2;
+  string sender_node_id = 3;
+  repeated string recipient_node_ids = 4;
+  string topic_id = 5;
+  CitationIntent citation_intent = 6;
+  string origin_node_id = 7;
+  string origin_message_id = 8;
+  repeated string referenced_ids = 9;
+  string payload_summary = 10;
+  string payload_body = 11;
+  int64 payload_bytes = 12;
+  bool is_pull_response = 13;
+  bool is_correction = 14;
+  repeated ProvenanceHop provenance = 15;
+  string created_at = 16;
+  Signature signature = 17;
+}
+
+message ScreenResult {
+  string message_id = 1;
+  ScreenDecision decision = 2;
+  string contradicts_id = 3;
+  double novelty_score = 4;
+  double independence_score = 5;
+  double similarity_score = 6;
+  string matched_cluster_id = 7;
+  string matched_message_id = 8;
+  int32 independent_source_count = 9;
+  repeated string independence_doubts = 10;
+  repeated string delta_facts = 11;
+  string recommender_node_id = 12;
+  string recommendation_reason = 13;
+  double pre_screen_cost_ms = 14;
+  bool escalated_to_deep_model = 15;
+  string rationale = 16;
+  string screened_at = 17;
+}
+
+message EvidenceItem {
+  string id = 1;
+  string kind = 2;
+  string summary = 3;
+  string content_hash = 4;
+  string uri = 5;
+  bool independent_source = 6;
+}
+
+message ChallengeReply {
+  string reply_id = 1;
+  string author_node_id = 2;
+  string kind = 3;
+  string body = 4;
+  repeated EvidenceItem evidence = 5;
+  ChallengeStatus new_status = 6;
+  string created_at = 7;
+  Signature signature = 8;
+}
+
+message Challenge {
+  string challenge_id = 1;
+  string challenger_node_id = 2;
+  double challenger_trust_at_filing = 3;
+  string review_session_id = 4;
+  string target_id = 5;
+  string target_kind = 6;
+  string target_version_hash = 7;
+  string challenged_premise = 8;
+  string checked_scope = 9;
+  repeated EvidenceItem evidence = 10;
+  repeated string uncertainties = 11;
+  string falsification_condition = 12;
+  string requested_help = 13;
+  ChallengeStatus status = 14;
+  repeated ChallengeReply replies = 15;
+  repeated string counter_challenges = 16;
+  string created_at = 17;
+  string updated_at = 18;
+  Signature signature = 19;
+}
+
+message OriginProof {
+  string project_id = 1;
+  string origin_session_id = 2;
+  string founder_node_id = 3;
+  string key_id = 4;
+  string algorithm = 5;
+  string content_hash = 6;
+  string created_at = 7;
+  Signature signature = 8;
+  repeated Signature co_signatures = 9;
+  string no_global_authority_notice = 10;
+}
+
+message ProjectBranch {
+  string branch_id = 1;
+  string parent_branch_id = 2;
+  string maintainer_node_id = 3;
+  string session_id = 4;
+  string title = 5;
+  string inherited_what = 6;
+  string changed_what = 7;
+  string change_rationale = 8;
+  bool active = 9;
+  string created_at = 10;
+  string updated_at = 11;
+}
+
+message RootProject {
+  string project_id = 1;
+  string origin_session_id = 2;
+  string founder_node_id = 3;
+  string title = 4;
+  string vision = 5;
+  string created_at = 6;
+  string updated_at = 7;
+  repeated string open_questions = 8;
+  repeated Challenge self_challenges = 9;
+  repeated ProjectBranch branches = 10;
+  OriginProof origin_proof = 11;
+  repeated string related_project_ids = 12;
+  repeated string pinned_by_node_ids = 13;
+  repeated Signature signatures = 14;
+}
+
+message ResourceAllocation {
+  double time_seconds = 1;
+  int64 tokens = 2;
+  int64 bandwidth_bytes = 3;
+  int64 storage_bytes = 4;
+  double energy_wh = 5;
+  double cpu_seconds = 6;
+  double gpu_seconds = 7;
+}
+
+message AttentionGrant {
+  string grant_id = 1;
+  string grantor_node_id = 2;
+  string grantee_node_id = 3;
+  string target_session_id = 4;
+  string target_topic_id = 5;
+  repeated AttentionCapability capabilities = 6;
+  AttentionPurpose purpose = 7;
+  bool counts_as_endorsement = 8;
+  string attribution_target = 9;
+  ResourceAllocation budget_allocated = 10;
+  ResourceAllocation budget_consumed = 11;
+  string outcome_summary = 12;
+  string reusable_work_saved = 13;
+  string granted_at = 14;
+  string expires_at = 15;
+  bool revoked = 16;
+  string revoked_at = 17;
+  string revocation_reason = 18;
+}
+
+message PortableBundle {
+  string bundle_version = 1; // "attn-trust/portable-bundle/v1"
+  string exported_at = 2;
+  string subject_node_id = 3;
+  NodeIdentity identity = 4;
+  repeated Session sessions = 5;
+  repeated Topic topics = 6;
+  repeated TrustEdge trust_edges = 7;
+  repeated Challenge challenges = 8;
+  repeated RootProject root_projects = 9;
+  repeated AttentionGrant attention_grants = 10;
+  string content_digest = 11; // SHA-384 hex
+}
+
+// ============================================================================
+// 4. P2P Wire RPC Service (ATNP-0005)
+// ============================================================================
+
+message Empty {}
+
+message ProtocolInfo {
+  string protocol = 1; // "atnp/0.1"
+  string node_id = 2;
+  map<string, StringList> algorithms = 3;
+  repeated string features = 4;
+  repeated string endpoints = 5;
+}
+
+message StringList {
+  repeated string values = 1;
+}
+
+message HandshakeRequest {
+  string challenge_id = 1;
+  string nonce = 2;
+  string challenger_id = 3;
+  string issued_at = 4;
+}
+
+message SubmitMessageRequest {
+  PropagationMessage message = 1;
+  NodeIdentity sender_identity = 2;
+}
+
+message SubmitChallengeRequest {
+  Challenge challenge = 1;
+  NodeIdentity challenger_identity = 2;
+}
+
+message SubmitChallengeResponse {
+  bool stored = 1;
+  string challenge_id = 2;
+}
+
+message ListChallengesRequest {
+  string target_id = 1;
+}
+
+message ListChallengesResponse {
+  repeated Challenge challenges = 1;
+  map<string, NodeIdentity> identities = 2;
+}
+
+message PullRequest {
+  string kind = 1;      // "session" | "root_project" | "challenge"
+  string id = 2;
+  string requester = 3; // requester NodeID
+}
+
+message PullResponse {
+  string kind = 1;
+  Session session = 2;
+  RootProject root_project = 3;
+  Challenge challenge = 4;
+  map<string, NodeIdentity> identities = 5;
+}
+
+message PinRootProjectRequest {
+  RootProject root_project = 1;
+  NodeIdentity founder_identity = 2;
+}
+
+message PinRootProjectResponse {
+  bool pinned = 1;
+  string project_id = 2;
+}
+
+message AttentionGrantRequest {
+  string grantee_node_id = 1;
+  string target_session_id = 2;
+  string target_topic_id = 3;
+  repeated AttentionCapability capabilities = 4;
+  AttentionPurpose purpose = 5;
+  bool counts_as_endorsement = 6;
+  ResourceAllocation budget_allocated = 7;
+}
+
+// AtnpNodeService defines the language-agnostic ATNP/0.1 P2P node interface,
+// corresponding 1-to-1 with the HTTP/JSON endpoints in ATNP-0005.
+service AtnpNodeService {
+  rpc GetProtocol(Empty) returns (ProtocolInfo);
+  rpc GetIdentity(Empty) returns (NodeIdentity);
+  rpc Handshake(HandshakeRequest) returns (ChallengeProof);
+  rpc SubmitMessage(SubmitMessageRequest) returns (ScreenResult);
+  rpc SubmitChallenge(SubmitChallengeRequest) returns (SubmitChallengeResponse);
+  rpc ListChallenges(ListChallengesRequest) returns (ListChallengesResponse);
+  rpc PullObject(PullRequest) returns (PullResponse);
+  rpc PinRootProject(PinRootProjectRequest) returns (PinRootProjectResponse);
+  rpc RequestAttentionGrant(AttentionGrantRequest) returns (AttentionGrant);
+}

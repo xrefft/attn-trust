@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/propagation-message.schema.json",
+  "title": "ATNP PropagationMessage",
+  "description": "A P2P propagation message governed by sender-side dual daily caps (message count + byte volume across push and pull) and receiver-side contradiction-preserving pre-screening (ATNP-0003).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "kind",
+    "sender_node_id",
+    "recipient_node_ids",
+    "origin_node_id",
+    "payload_summary",
+    "payload_body",
+    "payload_bytes",
+    "created_at"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "#/$defs/MessageKind"
+    },
+    "sender_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recipient_node_ids": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Target peer NodeIDs. Multicast delivery charges sender quota per recipient."
+    },
+    "topic_id": {
+      "type": "string"
+    },
+    "citation_intent": {
+      "$ref": "#/$defs/CitationIntent"
+    },
+    "origin_node_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Original author NodeID preserved across relays so N forwards still resolve to 1 origin."
+    },
+    "origin_message_id": {
+      "type": "string"
+    },
+    "referenced_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "payload_summary": {
+      "type": "string"
+    },
+    "payload_body": {
+      "type": "string"
+    },
+    "payload_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "is_pull_response": {
+      "type": "boolean",
+      "description": "True when sent in response to a peer pull request; still deducted from responder daily quota."
+    },
+    "is_correction": {
+      "type": "boolean",
+      "description": "True for corrections or retractions eligible to draw from the reserved correction bucket."
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProvenanceHop"
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "$ref": "#/$defs/Signature"
+    }
+  },
+  "$defs": {
+    "MessageKind": {
+      "type": "string",
+      "enum": [
+        "original",
+        "reply",
+        "request",
+        "recommendation",
+        "citation",
+        "forward",
+        "challenge",
+        "correction",
+        "summary",
+        "link",
+        "attachment",
+        "root_project_share",
+        "pull_response"
+      ]
+    },
+    "CitationIntent": {
+      "type": "string",
+      "enum": [
+        "endorse",
+        "dispute",
+        "verify",
+        "warn"
+      ],
+      "description": "Explicit intent explaining why scarce daily quota was spent citing another record."
+    },
+    "ProvenanceRole": {
+      "type": "string",
+      "enum": [
+        "origin",
+        "direct_verifier",
+        "relay",
+        "recommender"
+      ]
+    },
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "scope": { "type": "string", "minLength": 1 },
+        "payload_hash": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ProvenanceHop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "role",
+        "verified_original",
+        "shared_interest_with_target",
+        "timestamp"
+      ],
+      "properties": {
+        "node_id": { "type": "string", "minLength": 1 },
+        "role": { "$ref": "#/$defs/ProvenanceRole" },
+        "verified_original": { "type": "boolean" },
+        "shared_interest_with_target": { "type": "boolean" },
+        "shared_interest_note": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    }
+  }
+}

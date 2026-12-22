@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/root-project.schema.json",
+  "title": "ATNP RootProject",
+  "description": "A decentralized root project bootstrapped from a single Session with a verifiable OriginProof that attests to creation provenance without granting global authority or kill-switch power over independent branches (ATNP-0004).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "origin_session_id",
+    "founder_node_id",
+    "title",
+    "vision",
+    "created_at",
+    "updated_at",
+    "open_questions",
+    "origin_proof"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "origin_session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "founder_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "vision": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "open_questions": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      }
+    },
+    "self_challenges": {
+      "type": "array",
+      "items": {
+        "$ref": "challenge.schema.json"
+      }
+    },
+    "branches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProjectBranch"
+      }
+    },
+    "origin_proof": {
+      "$ref": "#/$defs/OriginProof"
+    },
+    "related_project_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pinned_by_node_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Signature"
+      }
+    }
+  },
+  "$defs": {
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "scope": { "type": "string", "minLength": 1 },
+        "payload_hash": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "OriginProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project_id",
+        "origin_session_id",
+        "founder_node_id",
+        "key_id",
+        "algorithm",
+        "content_hash",
+        "created_at",
+        "signature"
+      ],
+      "properties": {
+        "project_id": { "type": "string", "minLength": 1 },
+        "origin_session_id": { "type": "string", "minLength": 1 },
+        "founder_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "content_hash": { "type": "string", "minLength": 1 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "signature": { "$ref": "#/$defs/Signature" },
+        "co_signatures": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Signature" }
+        },
+        "no_global_authority_notice": { "type": "string" }
+      }
+    },
+    "ProjectBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "branch_id",
+        "maintainer_node_id",
+        "session_id",
+        "title",
+        "inherited_what",
+        "changed_what",
+        "change_rationale",
+        "active",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "branch_id": { "type": "string", "minLength": 1 },
+        "parent_branch_id": { "type": "string" },
+        "maintainer_node_id": { "type": "string", "minLength": 1 },
+        "session_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "inherited_what": { "type": "string" },
+        "changed_what": { "type": "string" },
+        "change_rationale": { "type": "string" },
+        "active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

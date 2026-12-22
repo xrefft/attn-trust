@@ -10,6 +10,27 @@ import (
 	"github.com/xrefft/attn-trust/internal/trust"
 )
 
+// ProtocolVersion is the wire protocol identifier announced on all ATNP P2P HTTP responses.
+const ProtocolVersion = "atnp/0.1"
+
+// ProtocolAlgorithms advertises the cryptographic primitives supported by a node.
+type ProtocolAlgorithms struct {
+	Signing           []string `json:"signing"`
+	KEM               []string `json:"kem"`
+	Hash              []string `json:"hash"`
+	AEAD              []string `json:"aead"`
+	PlannedPQCSigning []string `json:"planned_pqc_signing"`
+}
+
+// ProtocolDescriptor is returned by GET /p2p/protocol for wire-level discovery.
+type ProtocolDescriptor struct {
+	Protocol   string             `json:"protocol"`
+	NodeID     string             `json:"node_id"`
+	Algorithms ProtocolAlgorithms `json:"algorithms"`
+	Features   []string           `json:"features"`
+	Endpoints  []string           `json:"endpoints"`
+}
+
 // Wire envelopes exchanged over real HTTP between sovereign Nodes.
 
 type handshakeRequest struct {
@@ -53,6 +74,7 @@ type errorResponse struct {
 
 func (n *Node) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/p2p/protocol", n.handleProtocol)
 	mux.HandleFunc("/p2p/identity", n.handleIdentity)
 	mux.HandleFunc("/p2p/handshake", n.handleHandshake)
 	mux.HandleFunc("/p2p/message", n.handleMessage)
@@ -62,7 +84,50 @@ func (n *Node) routes() http.Handler {
 	mux.HandleFunc("/p2p/root-project", n.handleRootProject)
 	mux.HandleFunc("/p2p/attention-grant", n.handleAttentionGrant)
 	mux.HandleFunc("/p2p/snapshot", n.handleSnapshot)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-ATNP-Protocol", ProtocolVersion)
+		w.Header().Set("X-ATNP-Node-ID", n.ID())
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (n *Node) handleProtocol(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, ProtocolDescriptor{
+		Protocol: ProtocolVersion,
+		NodeID:   n.ID(),
+		Algorithms: ProtocolAlgorithms{
+			Signing:           []string{"ed25519"},
+			KEM:               []string{"ml-kem-768"},
+			Hash:              []string{"sha-384"},
+			AEAD:              []string{"aes-256-gcm"},
+			PlannedPQCSigning: []string{"ml-dsa-65", "slh-dsa"},
+		},
+		Features: []string{
+			"cold_root_delegation",
+			"dual_cap_daily_quota",
+			"pull_responder_quota",
+			"permissionless_challenges",
+			"contradiction_preserving_screen",
+			"selective_disclosure",
+			"portable_reputation_bundle",
+		},
+		Endpoints: []string{
+			"/p2p/protocol",
+			"/p2p/identity",
+			"/p2p/handshake",
+			"/p2p/message",
+			"/p2p/challenge",
+			"/p2p/challenges",
+			"/p2p/pull",
+			"/p2p/root-project",
+			"/p2p/attention-grant",
+			"/p2p/snapshot",
+		},
+	})
 }
 
 func (n *Node) handleIdentity(w http.ResponseWriter, r *http.Request) {
@@ -83,10 +148,19 @@ func (n *Node) handleHandshake(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid handshake request: "+err.Error())
 		return
 	}
-	if req.IssuedAt.IsZero() {
-		req.IssuedAt = n.now()
+	if req.ChallengeID == "" || req.Nonce == "" {
+		writeError(w, http.StatusBadRequest, "handshake requires challenge_id and nonce")
+		return
 	}
-	proof, err := crypto.ProveIdentityAt(n.keyRing, req.ChallengerID, req.ChallengeID, req.Nonce, req.IssuedAt, n.now())
+	now := n.now()
+	if err := n.nonces.Consume(req.Nonce, now); err != nil {
+		writeError(w, http.StatusUnauthorized, "handshake nonce replay rejected: "+err.Error())
+		return
+	}
+	if req.IssuedAt.IsZero() {
+		req.IssuedAt = now
+	}
+	proof, err := crypto.ProveIdentityAt(n.keyRing, req.ChallengerID, req.ChallengeID, req.Nonce, req.IssuedAt, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "prove identity failed: "+err.Error())
 		return

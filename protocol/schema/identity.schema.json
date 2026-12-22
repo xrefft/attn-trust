@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/identity.schema.json",
+  "title": "ATNP NodeIdentity",
+  "description": "A persistent, sovereign ATNP/0.1 participant identity with algorithm-agile keys, key rotation continuity, revocation history, and local taste profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "node_id",
+    "principal_id",
+    "pseudonym",
+    "created_at",
+    "active_key_id",
+    "keys",
+    "taste"
+  ],
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Deterministic canonical node identifier derived as 'node:' + first 48 lowercase hex chars (24 bytes) of SHA-384(public_key)."
+    },
+    "principal_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Accountable principal identifier behind this node."
+    },
+    "pseudonym": {
+      "type": "string",
+      "description": "Human-readable display handle or pseudonym for this node."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp when the node identity was created."
+    },
+    "active_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Currently active signing key identifier ('key:' + first 32 lowercase hex chars of SHA-384(alg + ':' + public_key))."
+    },
+    "active_kem_key_id": {
+      "type": "string",
+      "description": "Optional currently active post-quantum ML-KEM-768 key exchange identifier."
+    },
+    "offline_root_key_hint": {
+      "type": "string",
+      "description": "Optional public hint identifying an associated offline Cold Root anchor."
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyRecord"
+      },
+      "description": "Public keys owned by this node (historical and active)."
+    },
+    "rotations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyRotationEvent"
+      },
+      "description": "Auditable key rotation continuity chain preserving historical attribution."
+    },
+    "revocations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Revocation"
+      },
+      "description": "Key revocation records stating history cutoff timestamps."
+    },
+    "taste": {
+      "$ref": "#/$defs/TasteProfile",
+      "description": "Local purpose, evaluation taste, and style-bias safeguards."
+    },
+    "public_topic_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Public topic identifiers advertised by this node."
+    }
+  },
+  "$defs": {
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ],
+      "description": "Cryptographic algorithm identifier supported by ATNP/0.1."
+    },
+    "KeyPurpose": {
+      "type": "string",
+      "enum": [
+        "signing",
+        "key_exchange",
+        "offline_root"
+      ],
+      "description": "Authorized purpose of a cryptographic key."
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "$ref": "#/$defs/KeyAlgorithm"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Domain-separated signing scope (e.g. 'session:v1', 'delegation_session:v1')."
+        },
+        "payload_hash": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical SHA-384 payload digest ('sha384:<96-hex>')."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Encoded cryptographic signature bytes (base64 or hex)."
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "KeyRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key_id",
+        "algorithm",
+        "purpose",
+        "public_key",
+        "created_at",
+        "revoked"
+      ],
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "$ref": "#/$defs/KeyAlgorithm"
+        },
+        "purpose": {
+          "$ref": "#/$defs/KeyPurpose"
+        },
+        "public_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Hex or base64 encoded public key material (never private key)."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "revoked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revocation_reason": {
+          "type": "string"
+        }
+      }
+    },
+    "KeyRotationEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "node_id",
+        "old_key_id",
+        "new_key_id",
+        "new_algorithm",
+        "new_public_key",
+        "reason",
+        "effective_at",
+        "old_key_signature",
+        "new_key_signature"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "old_key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "new_key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "new_algorithm": {
+          "$ref": "#/$defs/KeyAlgorithm"
+        },
+        "new_public_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string"
+        },
+        "effective_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "old_key_signature": {
+          "$ref": "#/$defs/Signature"
+        },
+        "new_key_signature": {
+          "$ref": "#/$defs/Signature"
+        },
+        "co_signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Signature"
+          }
+        }
+      }
+    },
+    "Revocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "node_id",
+        "key_id",
+        "reason",
+        "revoked_at",
+        "history_cutoff_at",
+        "signature"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revoked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "history_cutoff_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signature": {
+          "$ref": "#/$defs/Signature"
+        },
+        "witness_signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Signature"
+          }
+        }
+      }
+    },
+    "TasteProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purpose",
+        "style_bias_guard",
+        "updated_at"
+      ],
+      "properties": {
+        "system_prompt": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "preferred_signals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "anti_patterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "style_bias_guard": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

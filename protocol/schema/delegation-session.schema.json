@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/delegation-session.schema.json",
+  "title": "ATNP DelegationSession",
+  "description": "Cold-Root-signed, time-bounded, scope-limited authorization binding an online hot operational keypair to an offline Cold Root identity without exposing the root secret online (ATNP-0002).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "root_node_id",
+    "root_public_key",
+    "operational_node_id",
+    "operational_key_id",
+    "operational_public_key",
+    "allowed_scopes",
+    "forbidden_scopes",
+    "issued_at",
+    "expires_at",
+    "version_hash",
+    "root_signature"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for this delegation session."
+    },
+    "root_node_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical NodeID derived from root_public_key."
+    },
+    "root_public_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Hex-encoded 32-byte Ed25519 Cold Root public key."
+    },
+    "operational_node_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical NodeID of the delegated hot operational node."
+    },
+    "operational_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "KeyID derived from the hot operational signing public key."
+    },
+    "operational_public_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Hex-encoded 32-byte Ed25519 hot operational public key."
+    },
+    "operational_mlkem_key_id": {
+      "type": "string",
+      "description": "Optional ML-KEM-768 key exchange identifier for the hot operational node."
+    },
+    "device_label": {
+      "type": "string",
+      "description": "Optional human-readable label for the delegated hot device or node."
+    },
+    "allowed_scopes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/AllowedDelegationScope"
+      },
+      "description": "Operational scopes explicitly granted to the hot node. MUST NOT contain any root-only forbidden scope."
+    },
+    "forbidden_scopes": {
+      "type": "array",
+      "minItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ForbiddenDelegationScope"
+      },
+      "description": "Root-only scopes unconditionally forbidden to the hot node."
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp when the Cold Root issued this delegation."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC expiration timestamp (MUST be strictly after issued_at)."
+    },
+    "version_hash": {
+      "type": "string",
+      "pattern": "^sha384:[0-9a-f]{96}$",
+      "description": "Canonical SHA-384 digest over the delegation signing view."
+    },
+    "root_signature": {
+      "$ref": "#/$defs/Signature",
+      "description": "Cold Root Ed25519 signature over version_hash with scope 'delegation_session:v1'."
+    }
+  },
+  "$defs": {
+    "AllowedDelegationScope": {
+      "type": "string",
+      "enum": [
+        "manage_topics",
+        "manage_budgets",
+        "send_messages",
+        "publish_sessions",
+        "grant_limited_attention",
+        "submit_challenges"
+      ]
+    },
+    "ForbiddenDelegationScope": {
+      "type": "string",
+      "enum": [
+        "modify_root_identity",
+        "issue_unbounded_delegation",
+        "override_hard_quota_cap"
+      ]
+    },
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "$ref": "#/$defs/KeyAlgorithm"
+        },
+        "scope": {
+          "type": "string",
+          "const": "delegation_session:v1"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^sha384:[0-9a-f]{96}$"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

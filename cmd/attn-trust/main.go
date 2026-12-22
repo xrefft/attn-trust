@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/xrefft/attn-trust/internal/conformance"
 	"github.com/xrefft/attn-trust/internal/crypto"
 	"github.com/xrefft/attn-trust/internal/model"
 	"github.com/xrefft/attn-trust/internal/quota"
@@ -41,6 +42,10 @@ func main() {
 		err = runScenarios(args)
 	case "verify":
 		err = runVerify()
+	case "conformance":
+		err = runConformance(args)
+	case "vectors":
+		err = runVectors(args)
 	case "version", "-v", "--version":
 		fmt.Printf("attn-trust %s (pure Go stdlib, Ed25519 + SHA-384 + ML-KEM-768 + AES-256-GCM)\n", appVersion)
 		return
@@ -69,6 +74,8 @@ Commands:
   demo [--addr 127.0.0.1:8787] [--data-dir ./data]  Launch the offline-capable Web Workbench & live P2P mesh
   scenarios [--id <id>] [--json] Run one or all 8 Section 17 scenarios on real HTTP P2P nodes
   verify                         Run end-to-end crypto + quota + screening + all-8-scenarios suite
+  conformance [--target <url>] [--json]  Run ATNP/0.1 live-node conformance suite (self-test if --target omitted)
+  vectors [--out protocol/vectors] [--verify-only]  Generate and verify deterministic ATNP/0.1 golden test vectors
   version                        Print version and cryptographic capabilities
   help                           Show this help message
 `)
@@ -317,4 +324,90 @@ func verifyScreening() error {
 		return fmt.Errorf("expected preserve_contradiction, got %s", r2.Decision)
 	}
 	return nil
+}
+
+func runConformance(args []string) error {
+	fs := flag.NewFlagSet("conformance", flag.ContinueOnError)
+	target := fs.String("target", "", "Target ATNP/0.1 node base URL (e.g. http://127.0.0.1:8787); empty runs self-conformance")
+	asJSON := fs.Bool("json", false, "Output ConformanceReport as JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	var (
+		rep *conformance.ConformanceReport
+		err error
+	)
+	if strings.TrimSpace(*target) != "" {
+		rep, err = conformance.RunAgainstURL(strings.TrimSpace(*target))
+	} else {
+		rep, err = conformance.RunSelfConformance()
+	}
+
+	if rep != nil {
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(rep)
+		} else {
+			fmt.Printf("=== ATNP/0.1 Conformance Suite (%s) ===\n", rep.TargetURL)
+			if rep.NodeID != "" {
+				fmt.Printf("Node ID: %s\n", rep.NodeID)
+			}
+			for _, chk := range rep.Checks {
+				status := "PASS"
+				if !chk.Passed {
+					status = "FAIL"
+				}
+				fmt.Printf("[%s] %-12s %s (%.1fms)\n", status, chk.ID, chk.Name, chk.DurationMs)
+				if chk.Details != "" {
+					fmt.Printf("       %s\n", chk.Details)
+				}
+				if chk.Error != "" {
+					fmt.Printf("       ERROR: %s\n", chk.Error)
+				}
+			}
+			fmt.Printf("\nResult: %d/%d ATNP/0.1 conformance checks passed.\n", rep.PassedCount, len(rep.Checks))
+		}
+	}
+	return err
+}
+
+func runVectors(args []string) error {
+	fs := flag.NewFlagSet("vectors", flag.ContinueOnError)
+	outDir := fs.String("out", "protocol/vectors", "Directory for deterministic ATNP/0.1 golden test vectors")
+	verifyOnly := fs.Bool("verify-only", false, "Only verify existing vectors without regenerating")
+	asJSON := fs.Bool("json", false, "Output VectorReport as JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	if !*verifyOnly {
+		if err := conformance.GenerateVectors(*outDir); err != nil {
+			return fmt.Errorf("generate vectors: %w", err)
+		}
+	}
+
+	rep, err := conformance.VerifyVectors(*outDir)
+	if rep != nil {
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(rep)
+		} else {
+			fmt.Printf("=== ATNP/0.1 Golden Test Vectors (%s) ===\n", rep.Dir)
+			for _, chk := range rep.Checks {
+				status := "PASS"
+				if !chk.Passed {
+					status = "FAIL"
+				}
+				fmt.Printf("[%s] %-28s %-30s %s\n", status, chk.File, chk.Name, chk.Details)
+				if chk.Error != "" {
+					fmt.Printf("       ERROR: %s\n", chk.Error)
+				}
+			}
+			fmt.Printf("\nResult: %d/%d golden vector checks passed.\n", rep.PassedCount, len(rep.Checks))
+		}
+	}
+	return err
 }

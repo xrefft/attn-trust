@@ -1,0 +1,361 @@
+{
+  "vector_version": "atnp/0.1",
+  "generated_at": "2026-01-15T00:00:00Z",
+  "quota_config": {
+    "max_messages": 6,
+    "max_bytes": 1000,
+    "reserved_for_corrections": 2,
+    "reserved_bytes_for_corrections": 250,
+    "receiver_max_ingress_messages": 20,
+    "receiver_max_ingress_bytes": 8192,
+    "receiver_max_storage_bytes": 0,
+    "receiver_max_compute_seconds": 0,
+    "day_boundary_utc": "00:00Z"
+  },
+  "quota_cases": [
+    {
+      "name": "single_message_within_cap",
+      "description": "Single general message within both daily message and byte caps.",
+      "message": {
+        "message_id": "q-msg-1",
+        "kind": "original",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Initial research note",
+        "payload_body": "",
+        "payload_bytes": 150,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": true,
+      "expected_messages_sent": 1,
+      "expected_bytes_sent": 150,
+      "expected_correction_messages_sent": 0
+    },
+    {
+      "name": "multicast_per_recipient",
+      "description": "Multicast to 2 recipients deducts 2 messages and 2x bytes from unified daily cap.",
+      "message": {
+        "message_id": "q-msg-2",
+        "kind": "recommendation",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1",
+          "node:peer-2"
+        ],
+        "citation_intent": "endorse",
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Multicast peer recommendation",
+        "payload_body": "",
+        "payload_bytes": 120,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1",
+        "node:peer-2"
+      ],
+      "expected_allowed": true,
+      "expected_messages_sent": 3,
+      "expected_bytes_sent": 390,
+      "expected_correction_messages_sent": 0
+    },
+    {
+      "name": "pull_response_deduction",
+      "description": "Serving a /p2p/pull response MUST deduct from the responder's own daily cap.",
+      "message": {
+        "message_id": "q-msg-3",
+        "kind": "pull_response",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-3"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Pull response payload",
+        "payload_body": "",
+        "payload_bytes": 160,
+        "is_pull_response": true,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-3"
+      ],
+      "expected_allowed": true,
+      "expected_messages_sent": 4,
+      "expected_bytes_sent": 550,
+      "expected_correction_messages_sent": 0
+    },
+    {
+      "name": "general_reserve_protected",
+      "description": "General message rejected once only the protected correction reserve remains.",
+      "message": {
+        "message_id": "q-msg-4",
+        "kind": "original",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Blocked by correction reserve",
+        "payload_body": "",
+        "payload_bytes": 100,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": false,
+      "expected_error": "quota: remaining daily quota is reserved for corrections and challenges: general remaining 0 msgs / 200 bytes",
+      "expected_messages_sent": 4,
+      "expected_bytes_sent": 550,
+      "expected_correction_messages_sent": 0
+    },
+    {
+      "name": "correction_uses_reserve",
+      "description": "Correction/challenge message is permitted to consume the protected correction reserve.",
+      "message": {
+        "message_id": "q-msg-5",
+        "kind": "correction",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "citation_intent": "dispute",
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Correction using reserved bucket",
+        "payload_body": "",
+        "payload_bytes": 150,
+        "is_correction": true,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": true,
+      "expected_messages_sent": 5,
+      "expected_bytes_sent": 700,
+      "expected_correction_messages_sent": 1
+    },
+    {
+      "name": "byte_cap_exceeded",
+      "description": "Correction exceeding remaining daily byte cap (700 + 400 \u003e 1000) is rejected.",
+      "message": {
+        "message_id": "q-msg-6",
+        "kind": "correction",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Oversized correction",
+        "payload_body": "",
+        "payload_bytes": 400,
+        "is_correction": true,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": false,
+      "expected_error": "quota: daily byte cap exceeded: need 400 bytes, remaining 300",
+      "expected_messages_sent": 5,
+      "expected_bytes_sent": 700,
+      "expected_correction_messages_sent": 1
+    },
+    {
+      "name": "final_correction_fills_message_cap",
+      "description": "Final correction fits both remaining message slot (6/6) and byte budget (800/1000).",
+      "message": {
+        "message_id": "q-msg-7",
+        "kind": "correction",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Final correction within cap",
+        "payload_body": "",
+        "payload_bytes": 100,
+        "is_correction": true,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": true,
+      "expected_messages_sent": 6,
+      "expected_bytes_sent": 800,
+      "expected_correction_messages_sent": 2
+    },
+    {
+      "name": "message_cap_exhausted",
+      "description": "Even a tiny correction is rejected once total daily MaxMessages is exhausted.",
+      "message": {
+        "message_id": "q-msg-8",
+        "kind": "correction",
+        "sender_node_id": "node:golden-quota",
+        "recipient_node_ids": [
+          "node:peer-1"
+        ],
+        "origin_node_id": "node:golden-quota",
+        "payload_summary": "Exceeds total daily message cap",
+        "payload_body": "",
+        "payload_bytes": 10,
+        "is_correction": true,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "recipients": [
+        "node:peer-1"
+      ],
+      "expected_allowed": false,
+      "expected_error": "quota: daily message cap exceeded: need 1 messages, remaining 0",
+      "expected_messages_sent": 6,
+      "expected_bytes_sent": 800,
+      "expected_correction_messages_sent": 2
+    }
+  ],
+  "screening_cases": [
+    {
+      "name": "en_baseline_novel",
+      "language": "en",
+      "description": "Novel English claim establishes baseline cluster.",
+      "message": {
+        "message_id": "scr-en-1",
+        "kind": "original",
+        "sender_node_id": "node:author-en",
+        "recipient_node_ids": null,
+        "origin_node_id": "node:origin-en-1",
+        "payload_summary": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_body": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_bytes": 92,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0.5,
+      "via_trusted_recommender": false,
+      "expected_decision": "accept_novel"
+    },
+    {
+      "name": "en_preserve_contradiction",
+      "language": "en",
+      "description": "Opposite-polarity English claim MUST be preserved as preserve_contradiction, never merged.",
+      "message": {
+        "message_id": "scr-en-2",
+        "kind": "challenge",
+        "sender_node_id": "node:challenger-en",
+        "recipient_node_ids": null,
+        "citation_intent": "dispute",
+        "origin_node_id": "node:origin-en-2",
+        "payload_summary": "Single-pass cosine deduplication is not safe and fails for preserving unique counterexamples.",
+        "payload_body": "Single-pass cosine deduplication is not safe and fails for preserving unique counterexamples.",
+        "payload_bytes": 93,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0,
+      "via_trusted_recommender": false,
+      "expected_decision": "preserve_contradiction",
+      "expected_contradicts_id": "scr-en-1"
+    },
+    {
+      "name": "en_dedup_sybil_cluster",
+      "language": "en",
+      "description": "Low-trust same-origin near-duplicate is folded as dedup_sybil_cluster.",
+      "message": {
+        "message_id": "scr-en-3",
+        "kind": "forward",
+        "sender_node_id": "node:sybil-en-1",
+        "recipient_node_ids": null,
+        "origin_node_id": "node:origin-en-1",
+        "payload_summary": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_body": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_bytes": 92,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0,
+      "via_trusted_recommender": false,
+      "expected_decision": "dedup_sybil_cluster"
+    },
+    {
+      "name": "en_cluster_independent",
+      "language": "en",
+      "description": "Independent corroboration from distinct origin and trusted peer clusters as cluster_independent.",
+      "message": {
+        "message_id": "scr-en-4",
+        "kind": "citation",
+        "sender_node_id": "node:verifier-en-1",
+        "recipient_node_ids": null,
+        "citation_intent": "verify",
+        "origin_node_id": "node:origin-en-independent",
+        "payload_summary": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_body": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples.",
+        "payload_bytes": 92,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0.8,
+      "via_trusted_recommender": false,
+      "expected_decision": "cluster_independent"
+    },
+    {
+      "name": "en_append_delta",
+      "language": "en",
+      "description": "Related English message supplying new boundary condition/evidence triggers append_delta.",
+      "message": {
+        "message_id": "scr-en-5",
+        "kind": "reply",
+        "sender_node_id": "node:verifier-en-2",
+        "recipient_node_ids": null,
+        "origin_node_id": "node:origin-en-delta",
+        "payload_summary": "Additional benchmark evidence for single-pass cosine deduplication on counterexamples.",
+        "payload_body": "Single-pass cosine deduplication is safe and reliable for preserving unique counterexamples. Update: benchmark on 50,000 samples measured p99 latency 4.2ms and 0.03% false-merge rate under threshold 0.85.",
+        "payload_bytes": 204,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0.7,
+      "via_trusted_recommender": false,
+      "expected_decision": "append_delta"
+    },
+    {
+      "name": "zh_baseline_novel",
+      "language": "zh",
+      "description": "Novel Chinese claim establishes baseline cluster.",
+      "message": {
+        "message_id": "scr-zh-1",
+        "kind": "original",
+        "sender_node_id": "node:author-zh",
+        "recipient_node_ids": null,
+        "origin_node_id": "node:origin-zh-1",
+        "payload_summary": "单次余弦去重算法在分布式节点同步场景下完全安全可靠。",
+        "payload_body": "单次余弦去重算法在分布式节点同步场景下完全安全可靠。",
+        "payload_bytes": 78,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0.5,
+      "via_trusted_recommender": false,
+      "expected_decision": "accept_novel"
+    },
+    {
+      "name": "zh_preserve_contradiction",
+      "language": "zh",
+      "description": "Opposite-polarity Chinese claim MUST be preserved as preserve_contradiction, never merged.",
+      "message": {
+        "message_id": "scr-zh-2",
+        "kind": "challenge",
+        "sender_node_id": "node:challenger-zh",
+        "recipient_node_ids": null,
+        "citation_intent": "dispute",
+        "origin_node_id": "node:origin-zh-2",
+        "payload_summary": "单次余弦去重算法在分布式节点同步场景下不安全且不可靠，存在反例。",
+        "payload_body": "单次余弦去重算法在分布式节点同步场景下不安全且不可靠，存在反例。",
+        "payload_bytes": 96,
+        "created_at": "2026-01-15T00:00:00Z"
+      },
+      "sender_trust": 0,
+      "via_trusted_recommender": false,
+      "expected_decision": "preserve_contradiction",
+      "expected_contradicts_id": "scr-zh-1"
+    }
+  ]
+}

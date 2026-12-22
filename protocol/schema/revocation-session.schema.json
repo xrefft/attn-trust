@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/revocation-session.schema.json",
+  "title": "ATNP RevocationSession",
+  "description": "Cold-Root-signed revocation cutting off a compromised or retired DelegationSession at effective_at while preserving verifiable pre-revocation work (signed_at < effective_at) and rejecting post-revocation signatures (signed_at >= effective_at).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "delegation_id",
+    "root_node_id",
+    "root_public_key",
+    "operational_key_id",
+    "effective_at",
+    "reason",
+    "version_hash",
+    "root_signature"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for this revocation session."
+    },
+    "delegation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifier of the DelegationSession being revoked."
+    },
+    "root_node_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical NodeID of the Cold Root issuing the revocation."
+    },
+    "root_public_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Hex-encoded 32-byte Ed25519 Cold Root public key."
+    },
+    "operational_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "KeyID of the hot operational key being revoked."
+    },
+    "effective_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Temporal boundary: operational signatures with signed_at < effective_at remain verifiable historical work; signed_at >= effective_at MUST be rejected."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Human-readable reason for revoking the delegation."
+    },
+    "version_hash": {
+      "type": "string",
+      "pattern": "^sha384:[0-9a-f]{96}$",
+      "description": "Canonical SHA-384 digest over the revocation signing view."
+    },
+    "root_signature": {
+      "$ref": "#/$defs/Signature",
+      "description": "Cold Root Ed25519 signature over version_hash with scope 'revocation_session:v1'."
+    }
+  },
+  "$defs": {
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "$ref": "#/$defs/KeyAlgorithm"
+        },
+        "scope": {
+          "type": "string",
+          "const": "revocation_session:v1"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^sha384:[0-9a-f]{96}$"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

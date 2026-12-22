@@ -1,0 +1,127 @@
+{
+  "vector_version": "atnp/0.1",
+  "generated_at": "2026-01-15T00:00:00Z",
+  "identity_derivation": {
+    "ed25519_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "ed25519_public_key_hex": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+    "node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+    "key_id_formula": "key: + hex(sha384('ed25519:' || pub_key_bytes)[:16])",
+    "node_id_formula": "node: + hex(sha384(pub_key_bytes)[:24])"
+  },
+  "canonical_json_object": {
+    "object": {
+      "algorithms": [
+        "ed25519",
+        "ml-kem-768",
+        "sha-384",
+        "aes-256-gcm"
+      ],
+      "nested": {
+        "alpha": true,
+        "beta": 42,
+        "gamma": "atnp-v0.1"
+      },
+      "node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+      "protocol": "atnp/0.1",
+      "timestamp": "2026-01-15T00:00:00Z"
+    },
+    "canonical_json": "{\"algorithms\":[\"ed25519\",\"ml-kem-768\",\"sha-384\",\"aes-256-gcm\"],\"nested\":{\"alpha\":true,\"beta\":42,\"gamma\":\"atnp-v0.1\"},\"node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"protocol\":\"atnp/0.1\",\"timestamp\":\"2026-01-15T00:00:00Z\"}",
+    "sha384_digest": "sha384:d59ed982922d0c9bd7e542f10bb283353ea1ff01a79d6f9174644402bf04d9ecf1905afc8592f8b282bd7cf87f2e7ffc"
+  },
+  "session_vector": {
+    "session": {
+      "session_id": "sess-atnp-golden-0001",
+      "origin_session_id": "sess-atnp-golden-0001",
+      "topic_id": "topic-atnp-golden-0001",
+      "declared_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+      "title": "ATNP/0.1 Deterministic Conformance Session",
+      "summary": "Verifiable golden session vector with explicit AI attribution and falsifiable claim.",
+      "status": "completed",
+      "started_at": "2026-01-15T00:00:00Z",
+      "role_claims": [
+        {
+          "role": "committer",
+          "principal_id": "principal:atnp-golden",
+          "node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+          "scope": "full_session",
+          "declared_at": "2026-01-15T00:00:00Z"
+        }
+      ],
+      "ai_attribution": {
+        "human_judgments": [
+          "Reviewed protocol invariants and signed canonical digest"
+        ],
+        "uncertainty_bounds": [
+          "Applies only to ATNP/0.1 canonical wire profile"
+        ],
+        "independent_work_supported": true
+      },
+      "claims": [
+        {
+          "id": "claim-atnp-golden-0001",
+          "statement": "Deterministic SHA-384 canonical hashing produces identical digests across languages.",
+          "falsification_criteria": "Any compliant implementation producing a different SHA-384 hex digest for the same canonical JSON.",
+          "status": "asserted",
+          "created_at": "2026-01-15T00:00:00Z"
+        }
+      ],
+      "privacy_envelope": {
+        "visibility": "public"
+      },
+      "version_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+      "signatures": [
+        {
+          "signer_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+          "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+          "algorithm": "ed25519",
+          "scope": "session:v1",
+          "payload_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+          "value": "VqOxovJq9tVuON90uYBX/8BVe5OhNZRumPKco8cjmtyLzVfBa9ptmFPbPN+uODRcHMeXdu8DSBIpCc6K9ziSAQ==",
+          "signed_at": "2026-01-15T00:00:00Z"
+        }
+      ]
+    },
+    "signing_view_canonical_json": "{\"session_id\":\"sess-atnp-golden-0001\",\"origin_session_id\":\"sess-atnp-golden-0001\",\"topic_id\":\"topic-atnp-golden-0001\",\"declared_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"title\":\"ATNP/0.1 Deterministic Conformance Session\",\"summary\":\"Verifiable golden session vector with explicit AI attribution and falsifiable claim.\",\"status\":\"completed\",\"started_at\":\"2026-01-15T00:00:00Z\",\"role_claims\":[{\"role\":\"committer\",\"principal_id\":\"principal:atnp-golden\",\"node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"scope\":\"full_session\",\"declared_at\":\"2026-01-15T00:00:00Z\"}],\"ai_attribution\":{\"human_judgments\":[\"Reviewed protocol invariants and signed canonical digest\"],\"uncertainty_bounds\":[\"Applies only to ATNP/0.1 canonical wire profile\"],\"independent_work_supported\":true},\"claims\":[{\"id\":\"claim-atnp-golden-0001\",\"statement\":\"Deterministic SHA-384 canonical hashing produces identical digests across languages.\",\"falsification_criteria\":\"Any compliant implementation producing a different SHA-384 hex digest for the same canonical JSON.\",\"status\":\"asserted\",\"created_at\":\"2026-01-15T00:00:00Z\"}],\"privacy_envelope\":{\"visibility\":\"public\"},\"version_hash\":\"\"}",
+    "version_hash": "sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+    "signing_scope": "session:v1",
+    "signing_input": "attn-trust:sig:v1\nscope:session:v1\nhash:sha384:696ded99fde0365c1548badf1689bffb3cb0950f3136572cc42064f838e329fc2623e7b4f0fd9dadd23bca68d76a8d4b",
+    "signature_base64": "VqOxovJq9tVuON90uYBX/8BVe5OhNZRumPKco8cjmtyLzVfBa9ptmFPbPN+uODRcHMeXdu8DSBIpCc6K9ziSAQ==",
+    "signature_hex": "56a3b1a2f26af6d56e38df74b98057ffc0557b93a135946e98f29ca3c7239adc8bcd57c16bda6d9853db3cdfae38345c1cc79776ef0348122909ce8af7389201"
+  },
+  "propagation_message_vector": {
+    "message": {
+      "message_id": "msg-atnp-golden-0001",
+      "kind": "citation",
+      "sender_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+      "recipient_node_ids": [
+        "node:peer-golden-0001"
+      ],
+      "topic_id": "topic-atnp-golden-0001",
+      "citation_intent": "verify",
+      "origin_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+      "referenced_ids": [
+        "sess-atnp-golden-0001"
+      ],
+      "payload_summary": "Independent verification of ATNP/0.1 golden session digest.",
+      "payload_body": "Recomputed SHA-384 canonical hash and verified Ed25519 signature.",
+      "payload_bytes": 128,
+      "created_at": "2026-01-15T00:00:00Z",
+      "signature": {
+        "signer_node_id": "node:7866f6eafd2da405968eafb547117488936209b4f6c2d069",
+        "key_id": "key:fefe72500aa7fdae048e711ca9307163",
+        "algorithm": "ed25519",
+        "scope": "propagation_message:v1",
+        "payload_hash": "sha384:551291059a44497e3df5f85ed217e65d704cba20c3f10a0f6663edbdca81f14ff9a3e70173d9b1f082bcd849835361a1",
+        "value": "XTRag85tQ6S1aWO6a7RI07Qhxo2qmuKEGjbi05n7evoZNmv5Y0tzfnD6j6kNLYALNUjj0kx5+PQa1kZrrZrxCQ==",
+        "signed_at": "2026-01-15T00:00:00Z"
+      }
+    },
+    "signing_view_canonical_json": "{\"message_id\":\"msg-atnp-golden-0001\",\"kind\":\"citation\",\"sender_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"recipient_node_ids\":[\"node:peer-golden-0001\"],\"topic_id\":\"topic-atnp-golden-0001\",\"citation_intent\":\"verify\",\"origin_node_id\":\"node:7866f6eafd2da405968eafb547117488936209b4f6c2d069\",\"referenced_ids\":[\"sess-atnp-golden-0001\"],\"payload_summary\":\"Independent verification of ATNP/0.1 golden session digest.\",\"payload_body\":\"Recomputed SHA-384 canonical hash and verified Ed25519 signature.\",\"payload_bytes\":128,\"created_at\":\"2026-01-15T00:00:00Z\"}",
+    "payload_hash": "sha384:551291059a44497e3df5f85ed217e65d704cba20c3f10a0f6663edbdca81f14ff9a3e70173d9b1f082bcd849835361a1",
+    "signing_scope": "propagation_message:v1",
+    "signing_input": "attn-trust:sig:v1\nscope:propagation_message:v1\nhash:sha384:551291059a44497e3df5f85ed217e65d704cba20c3f10a0f6663edbdca81f14ff9a3e70173d9b1f082bcd849835361a1",
+    "signature_base64": "XTRag85tQ6S1aWO6a7RI07Qhxo2qmuKEGjbi05n7evoZNmv5Y0tzfnD6j6kNLYALNUjj0kx5+PQa1kZrrZrxCQ==",
+    "signature_hex": "5d345a83ce6d43a4b56963ba6bb448d3b421c68daa9ae2841a36e2d399fb7afa19366bf9634b737e70fa8fa90d2d800b3548e3d24c79f8f41ad6466bad9af109"
+  }
+}

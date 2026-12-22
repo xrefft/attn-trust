@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/challenge.schema.json",
+  "title": "ATNP Challenge",
+  "description": "A permissionless, structured objection that any zero-trust newcomer may attach beside any session, claim, root project, or prior challenge without author consent (ATNP-0004).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "challenge_id",
+    "challenger_node_id",
+    "challenger_trust_at_filing",
+    "review_session_id",
+    "target_id",
+    "target_kind",
+    "target_version_hash",
+    "checked_scope",
+    "evidence",
+    "status",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "challenge_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "challenger_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "challenger_trust_at_filing": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Challenger trust score at filing; 0.0 is explicitly permitted."
+    },
+    "review_session_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Mandatory review session documenting how the challenger inspected the target."
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_kind": {
+      "type": "string",
+      "enum": [
+        "session",
+        "claim",
+        "root_project",
+        "challenge",
+        "review"
+      ]
+    },
+    "target_version_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "challenged_premise": {
+      "type": "string"
+    },
+    "checked_scope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "type": ["array", "null"],
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "falsification_condition": {
+      "type": "string"
+    },
+    "requested_help": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ChallengeStatus"
+    },
+    "replies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChallengeReply"
+      }
+    },
+    "counter_challenges": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "$ref": "#/$defs/Signature"
+    }
+  },
+  "$defs": {
+    "ChallengeStatus": {
+      "type": "string",
+      "enum": [
+        "open",
+        "responded",
+        "retracted",
+        "revised",
+        "upheld"
+      ]
+    },
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519",
+        "ml-kem-768",
+        "ml-dsa-65",
+        "slh-dsa",
+        "sha-384",
+        "aes-256-gcm"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "scope": { "type": "string", "minLength": 1 },
+        "payload_hash": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "EvidenceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "summary",
+        "independent_source"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reproduction",
+            "counterexample",
+            "log",
+            "artifact_ref",
+            "external_audit",
+            "quote"
+          ]
+        },
+        "summary": { "type": "string" },
+        "content_hash": { "type": "string" },
+        "uri": { "type": "string" },
+        "independent_source": { "type": "boolean" }
+      }
+    },
+    "ChallengeReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_id",
+        "author_node_id",
+        "kind",
+        "body",
+        "created_at"
+      ],
+      "properties": {
+        "reply_id": { "type": "string", "minLength": 1 },
+        "author_node_id": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "response",
+            "supplement_evidence",
+            "correction",
+            "retraction",
+            "appeal",
+            "independent_review"
+          ]
+        },
+        "body": { "type": "string" },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EvidenceItem" }
+        },
+        "new_status": { "$ref": "#/$defs/ChallengeStatus" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    }
+  }
+}

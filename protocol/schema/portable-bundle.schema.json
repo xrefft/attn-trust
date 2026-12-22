@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atnp.org/schemas/v0.1/portable-bundle.schema.json",
+  "title": "ATNP PortableBundle",
+  "description": "Self-contained, SHA-384 content-digested portable reputation bundle exporting a node's signed work history, topics, evaluations, disputes/challenges, root projects, and attention grants across communities (ATNP-0004).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "bundle_version",
+    "exported_at",
+    "subject_node_id",
+    "content_digest"
+  ],
+  "properties": {
+    "bundle_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Portable bundle schema version identifier (e.g. 'attn-trust/portable-bundle/v1')."
+    },
+    "exported_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "subject_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "identity": {
+      "$ref": "identity.schema.json"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "session.schema.json"
+      }
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Topic"
+      }
+    },
+    "trust_edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrustEdge"
+      }
+    },
+    "challenges": {
+      "type": "array",
+      "items": {
+        "$ref": "challenge.schema.json"
+      }
+    },
+    "root_projects": {
+      "type": "array",
+      "items": {
+        "$ref": "root-project.schema.json"
+      }
+    },
+    "attention_grants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AttentionGrant"
+      }
+    },
+    "content_digest": {
+      "type": "string",
+      "pattern": "^(sha384:)?[0-9a-f]{96}$",
+      "description": "SHA-384 hex digest computed over the bundle JSON with content_digest cleared to empty string."
+    }
+  },
+  "$defs": {
+    "Visibility": {
+      "type": "string",
+      "enum": ["public", "restricted", "private_local"]
+    },
+    "TopicKind": {
+      "type": "string",
+      "enum": ["observation", "question", "result", "method", "claim", "rebuttal"]
+    },
+    "ProvenanceRole": {
+      "type": "string",
+      "enum": ["origin", "direct_verifier", "relay", "recommender"]
+    },
+    "KeyAlgorithm": {
+      "type": "string",
+      "enum": ["ed25519", "ml-kem-768", "ml-dsa-65", "slh-dsa", "sha-384", "aes-256-gcm"]
+    },
+    "AttentionCapability": {
+      "type": "string",
+      "enum": [
+        "read_summary",
+        "read_full_session",
+        "pin_root_project",
+        "reproduce",
+        "recommend",
+        "allocate_compute"
+      ]
+    },
+    "AttentionPurpose": {
+      "type": "string",
+      "enum": [
+        "learn",
+        "verify",
+        "collaborate",
+        "investigate_risk",
+        "reproduce",
+        "help_cold_topic",
+        "explore"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signer_node_id",
+        "key_id",
+        "algorithm",
+        "scope",
+        "payload_hash",
+        "value",
+        "signed_at"
+      ],
+      "properties": {
+        "signer_node_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "$ref": "#/$defs/KeyAlgorithm" },
+        "scope": { "type": "string", "minLength": 1 },
+        "payload_hash": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Topic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topic_id",
+        "owner_node_id",
+        "visibility",
+        "kind",
+        "title",
+        "description",
+        "accepting_requests",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "topic_id": { "type": "string", "minLength": 1 },
+        "owner_node_id": { "type": "string", "minLength": 1 },
+        "visibility": { "$ref": "#/$defs/Visibility" },
+        "kind": { "$ref": "#/$defs/TopicKind" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "accepting_requests": { "type": "boolean" },
+        "privacy_leak_warning": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ProvenanceHop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "role",
+        "verified_original",
+        "shared_interest_with_target",
+        "timestamp"
+      ],
+      "properties": {
+        "node_id": { "type": "string", "minLength": 1 },
+        "role": { "$ref": "#/$defs/ProvenanceRole" },
+        "verified_original": { "type": "boolean" },
+        "shared_interest_with_target": { "type": "boolean" },
+        "shared_interest_note": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    },
+    "TrustDimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "competence",
+        "honesty",
+        "interest_alignment",
+        "domain_judgment",
+        "helpfulness",
+        "compute_capacity"
+      ],
+      "properties": {
+        "competence": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "honesty": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "interest_alignment": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "domain_judgment": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "helpfulness": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "compute_capacity": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "TrustEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "edge_id",
+        "from_node_id",
+        "to_node_id",
+        "topic_scope",
+        "trust_level",
+        "dimensions",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "edge_id": { "type": "string", "minLength": 1 },
+        "from_node_id": { "type": "string", "minLength": 1 },
+        "to_node_id": { "type": "string", "minLength": 1 },
+        "topic_scope": { "type": "string", "minLength": 1 },
+        "trust_level": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "dimensions": { "$ref": "#/$defs/TrustDimensions" },
+        "evidence_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "provenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProvenanceHop" }
+        },
+        "accepts_evidence_not_conclusion": { "type": "boolean" },
+        "conflict_of_interest_note": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "revoked": { "type": "boolean" },
+        "revoked_at": { "type": "string", "format": "date-time" },
+        "revocation_reason": { "type": "string" },
+        "signature": { "$ref": "#/$defs/Signature" }
+      }
+    },
+    "ResourceAllocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time_seconds": { "type": "number", "minimum": 0 },
+        "tokens": { "type": "integer", "minimum": 0 },
+        "bandwidth_bytes": { "type": "integer", "minimum": 0 },
+        "storage_bytes": { "type": "integer", "minimum": 0 },
+        "energy_wh": { "type": "number", "minimum": 0 },
+        "cpu_seconds": { "type": "number", "minimum": 0 },
+        "gpu_seconds": { "type": "number", "minimum": 0 }
+      }
+    },
+    "AttentionGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "grantor_node_id",
+        "grantee_node_id",
+        "capabilities",
+        "purpose",
+        "counts_as_endorsement",
+        "budget_allocated",
+        "budget_consumed",
+        "granted_at"
+      ],
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1 },
+        "grantor_node_id": { "type": "string", "minLength": 1 },
+        "grantee_node_id": { "type": "string", "minLength": 1 },
+        "target_session_id": { "type": "string" },
+        "target_topic_id": { "type": "string" },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/AttentionCapability" }
+        },
+        "purpose": { "$ref": "#/$defs/AttentionPurpose" },
+        "counts_as_endorsement": { "type": "boolean" },
+        "attribution_target": {
+          "type": "string",
+          "enum": ["problem", "recommender", "solver", "requester"]
+        },
+        "budget_allocated": { "$ref": "#/$defs/ResourceAllocation" },
+        "budget_consumed": { "$ref": "#/$defs/ResourceAllocation" },
+        "outcome_summary": { "type": "string" },
+        "reusable_work_saved": { "type": "string" },
+        "granted_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "revoked": { "type": "boolean" },
+        "revoked_at": { "type": "string", "format": "date-time" },
+        "revocation_reason": { "type": "string" }
+      }
+    }
+  }
+}
