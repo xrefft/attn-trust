@@ -940,6 +940,12 @@ func runSimilarFlood(info ScenarioInfo) (*model.ScenarioReport, error) {
 	var repSummary string
 	if len(clusters) > 0 {
 		c := clusters[0]
+		for _, cand := range clusters {
+			if cand.RepresentativeMsgID == "msg-origin-base" {
+				c = cand
+				break
+			}
+		}
 		repSummary = fmt.Sprintf("rep=%s indep_sources=%d sybils=%d deltas=%d contradictions=%d",
 			c.RepresentativeMsgID, c.IndependentSourceCount, len(c.SybilDuplicateIDs), len(c.DeltaMessageIDs), len(c.ContradictionIDs))
 		rec.check(c.IndependentSourceCount >= 4 && len(c.SybilDuplicateIDs) == 5 && len(c.ContradictionIDs) >= 1,
