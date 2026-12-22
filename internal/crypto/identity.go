@@ -278,8 +278,12 @@ func DecapsulateMLKEM768(dk *mlkem.DecapsulationKey768, ciphertext []byte) (shar
 // ============================================================================
 
 // NodeKeyRing manages a node's public model.NodeIdentity alongside its private
-// signing keys, ML-KEM-768 decapsulation keys, and recovery mnemonic (never
-// exposed via PublicIdentity).
+// signing keys and ML-KEM-768 decapsulation keys.
+//
+// Security invariant (Cold-Root / Hot-Operational separation):
+// Hot operational keyrings created by GenerateNodeKeyRing NEVER hold a root
+// recovery mnemonic (mnemonic == ""). Only offline Cold-Root ceremonies
+// (GenerateOfflineRoot / DeriveRootSignerFromMnemonic) handle root mnemonics.
 type NodeKeyRing struct {
 	mu          sync.RWMutex
 	Identity    model.NodeIdentity
@@ -289,25 +293,72 @@ type NodeKeyRing struct {
 	registry    *AlgorithmRegistry
 }
 
-// GenerateNodeKeyRing creates a new sovereign node backed by a fresh 12-word
-// recovery mnemonic, deterministically deriving its Ed25519 signing keypair,
-// ML-KEM-768 post-quantum key-exchange keypair, and canonical SHA-384 NodeID.
+// GenerateNodeKeyRing creates a new hot operational node with a fresh Ed25519
+// signing keypair, a NIST FIPS 203 ML-KEM-768 post-quantum key-exchange
+// keypair, and a canonical SHA-384 NodeID. Hot operational nodes NEVER store
+// a root recovery mnemonic.
 func GenerateNodeKeyRing(principalID, pseudonym string, taste model.TasteProfile) (*NodeKeyRing, error) {
 	return GenerateNodeKeyRingWithRegistry(principalID, pseudonym, taste, defaultRegistry)
 }
 
-// GenerateNodeKeyRingWithRegistry creates a new mnemonic-backed NodeKeyRing
-// bound to a specific AlgorithmRegistry.
+// GenerateNodeKeyRingWithRegistry creates a new hot operational NodeKeyRing
+// bound to a specific AlgorithmRegistry, with no root mnemonic stored online.
 func GenerateNodeKeyRingWithRegistry(principalID, pseudonym string, taste model.TasteProfile, registry *AlgorithmRegistry) (*NodeKeyRing, error) {
-	phrase, err := GenerateMnemonic()
+	reg := resolveRegistry(registry)
+	signKP, err := GenerateSigningKeyPair(model.AlgEd25519, reg)
 	if err != nil {
 		return nil, err
 	}
-	return DeriveNodeKeyRingFromMnemonicWithProfile(phrase, "", principalID, pseudonym, taste, registry)
+	kemKP, err := GenerateMLKEM768KeyPair()
+	if err != nil {
+		return nil, err
+	}
+
+	now := signKP.CreatedAt
+	nodeID := DeriveNodeID(signKP.PublicKey)
+
+	id := model.NodeIdentity{
+		NodeID:         nodeID,
+		PrincipalID:    principalID,
+		Pseudonym:      pseudonym,
+		CreatedAt:      now,
+		ActiveKeyID:    signKP.KeyID,
+		ActiveKEMKeyID: kemKP.KeyID,
+		Keys: []model.KeyRecord{
+			{
+				KeyID:     signKP.KeyID,
+				Algorithm: signKP.Algorithm,
+				Purpose:   model.KeyPurposeSigning,
+				PublicKey: hex.EncodeToString(signKP.PublicKey),
+				CreatedAt: now,
+			},
+			{
+				KeyID:     kemKP.KeyID,
+				Algorithm: model.AlgMLKEM768,
+				Purpose:   model.KeyPurposeKeyExchange,
+				PublicKey: hex.EncodeToString(kemKP.EncapsulationKey.Bytes()),
+				CreatedAt: kemKP.CreatedAt,
+			},
+		},
+		Taste: taste,
+	}
+
+	return &NodeKeyRing{
+		Identity: id,
+		mnemonic: "", // Hot operational nodes MUST NOT hold a root mnemonic.
+		signingKeys: map[string]*KeyPair{
+			signKP.KeyID: signKP,
+		},
+		kemKeys: map[string]*MLKEMKeyPair{
+			kemKP.KeyID: kemKP,
+		},
+		registry: reg,
+	}, nil
 }
 
-// Mnemonic returns the node's private 12-word recovery phrase. This secret is
-// never included in PublicIdentity().
+// Mnemonic returns the recovery phrase if this keyring was explicitly derived
+// via DeriveNodeKeyRingFromMnemonic. Hot operational nodes generated via
+// GenerateNodeKeyRing always return "" and never expose secrets in PublicIdentity().
 func (kr *NodeKeyRing) Mnemonic() string {
 	kr.mu.RLock()
 	defer kr.mu.RUnlock()

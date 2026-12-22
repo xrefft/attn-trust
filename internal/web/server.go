@@ -7,7 +7,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha512"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -116,17 +115,50 @@ type MeshStateResponse struct {
 	Challenges   []model.Challenge    `json:"challenges"`
 }
 
+// RootAnchorRecord stores ONLY the public anchor of an offline Cold-Root identity.
+// The server NEVER retains root private keys or recovery mnemonics.
+type RootAnchorRecord struct {
+	RootNodeID    string    `json:"root_node_id"`
+	RootPublicKey string    `json:"root_public_key"`
+	Label         string    `json:"label"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// DelegationEntry pairs a public signed DelegationSession with its live status
+// and optional Cold-Root RevocationSession.
+type DelegationEntry struct {
+	Delegation       model.DelegationSession  `json:"delegation"`
+	NodeName         string                   `json:"node_name"`
+	Status           string                   `json:"status"` // "active" | "revoked" | "expired"
+	Revocation       *model.RevocationSession `json:"revocation,omitempty"`
+	HotHoldsMnemonic bool                     `json:"hot_holds_mnemonic"`
+}
+
+// RootAnchorView renders one offline Root Identity and its delegated hot nodes.
+type RootAnchorView struct {
+	RootNodeID    string            `json:"root_node_id"`
+	RootPublicKey string            `json:"root_public_key"`
+	Label         string            `json:"label"`
+	CreatedAt     time.Time         `json:"created_at"`
+	Delegations   []DelegationEntry `json:"delegations"`
+}
+
 // Server serves the embedded Web Studio UI and REST API backed by a live
 // 5-node sovereign HTTP P2P node.Mesh playground.
 type Server struct {
-	mu           sync.RWMutex
-	dataDir      string
-	mesh         *node.Mesh
-	roleMeta     map[string]NodeRoleMeta
-	sessionKeys  map[string][]byte                  // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
-	topicBudgets map[string]map[string]*TopicBudget // nodeID -> topicID -> *TopicBudget
-	mux          *http.ServeMux
-	startedAt    time.Time
+	mu              sync.RWMutex
+	dataDir         string
+	mesh            *node.Mesh
+	roleMeta        map[string]NodeRoleMeta
+	sessionKeys     map[string][]byte                  // key: ownerNodeID + "|" + sessionID -> 32-byte AES-256 key
+	topicBudgets    map[string]map[string]*TopicBudget // nodeID -> topicID -> *TopicBudget
+	rootAnchors     map[string]*RootAnchorRecord       // public root anchors ONLY (zero private keys)
+	rootOrder       []string
+	delegations     map[string]model.DelegationSession // delegationID -> public DelegationSession
+	delegationOrder []string
+	revocations     map[string]model.RevocationSession // delegationID -> public RevocationSession
+	mux             *http.ServeMux
+	startedAt       time.Time
 }
 
 // NewServer creates a Server with in-memory sovereign stores and boots its
@@ -143,6 +175,9 @@ func NewServerWithDataDir(dataDir string) (*Server, error) {
 		roleMeta:     make(map[string]NodeRoleMeta),
 		sessionKeys:  make(map[string][]byte),
 		topicBudgets: make(map[string]map[string]*TopicBudget),
+		rootAnchors:  make(map[string]*RootAnchorRecord),
+		delegations:  make(map[string]model.DelegationSession),
+		revocations:  make(map[string]model.RevocationSession),
 		mux:          http.NewServeMux(),
 		startedAt:    time.Now().UTC(),
 	}
@@ -720,12 +755,62 @@ func (s *Server) initPlayground() error {
 		},
 	}
 
+	// One-shot offline Cold-Root ceremony during startup seeding:
+	// issue signed DelegationSessions for atlas & nova, register ONLY the public
+	// root anchor, and immediately wipe the root private key & discard mnemonic!
+	rootAnchors := make(map[string]*RootAnchorRecord)
+	var rootOrder []string
+	delegations := make(map[string]model.DelegationSession)
+	var delegationOrder []string
+	revocations := make(map[string]model.RevocationSession)
+
+	if _, demoRoot, err := crypto.GenerateOfflineRoot(); err == nil {
+		defer demoRoot.Wipe()
+		issuedAt := now.Add(-2 * time.Hour)
+		rootAnchors[demoRoot.RootNodeID] = &RootAnchorRecord{
+			RootNodeID:    demoRoot.RootNodeID,
+			RootPublicKey: demoRoot.RootPublicKeyHex,
+			Label:         "默认演示根身份（冷密钥已离场）",
+			CreatedAt:     issuedAt,
+		}
+		rootOrder = append(rootOrder, demoRoot.RootNodeID)
+
+		seedDelegation := func(target *node.Node, deviceLabel string, ttl time.Duration) {
+			kp, kerr := target.KeyRing().ActiveSigningKey()
+			if kerr != nil {
+				return
+			}
+			del, derr := demoRoot.IssueDelegationSession(
+				target.ID(),
+				kp.KeyID,
+				hex.EncodeToString(kp.PublicKey),
+				target.Identity().ActiveKEMKeyID,
+				deviceLabel,
+				model.DefaultAllowedOperationalScopes(),
+				ttl,
+				issuedAt,
+			)
+			if derr == nil {
+				delegations[del.ID] = del
+				delegationOrder = append(delegationOrder, del.ID)
+			}
+		}
+		seedDelegation(atlas, "atlas-workbench-primary", 90*24*time.Hour)
+		seedDelegation(nova, "nova-agent-runner", 30*24*time.Hour)
+		demoRoot.Wipe()
+	}
+
 	s.mu.Lock()
 	oldMesh := s.mesh
 	s.mesh = m
 	s.roleMeta = roleMap
 	s.sessionKeys = make(map[string][]byte)
 	s.topicBudgets = budgetsMap
+	s.rootAnchors = rootAnchors
+	s.rootOrder = rootOrder
+	s.delegations = delegations
+	s.delegationOrder = delegationOrder
+	s.revocations = revocations
 	s.mu.Unlock()
 
 	if oldMesh != nil {
@@ -768,13 +853,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/mesh/projects/fork", s.handleForkProject)
 	s.mux.HandleFunc("GET /api/mesh/bundle/export", s.handleBundleExport)
 	s.mux.HandleFunc("POST /api/mesh/bundle/import", s.handleBundleImport)
-	// Sovereign Key & Mnemonic Vault APIs (owned_by_me nodes only)
-	s.mux.HandleFunc("GET /api/vault/keys", s.handleVaultKeys)
-	s.mux.HandleFunc("POST /api/vault/recover", s.handleVaultRecover)
-	s.mux.HandleFunc("POST /api/vault/rotate", s.handleVaultRotate)
-	s.mux.HandleFunc("POST /api/vault/revoke", s.handleVaultRevoke)
-	s.mux.HandleFunc("POST /api/vault/export", s.handleVaultExport)
-	s.mux.HandleFunc("POST /api/vault/import", s.handleVaultImport)
+	// Cold-Root Custody & Offline Ceremony APIs (zero online root secrets)
+	s.mux.HandleFunc("GET /api/custody/tree", s.handleCustodyTree)
+	s.mux.HandleFunc("POST /api/custody/root/generate", s.handleCustodyRootGenerate)
+	s.mux.HandleFunc("POST /api/custody/ceremony/delegate", s.handleCustodyDelegate)
+	s.mux.HandleFunc("POST /api/custody/ceremony/revoke", s.handleCustodyRevoke)
+	s.mux.HandleFunc("POST /api/custody/verify-chain", s.handleCustodyVerifyChain)
 	s.mux.HandleFunc("POST /api/crypto/demo", s.handleCryptoDemo)
 	s.mux.HandleFunc("GET /api/hypotheses", s.handleHypotheses)
 
@@ -1803,10 +1887,10 @@ func (s *Server) handleSpawnNode(w http.ResponseWriter, r *http.Request) {
 
 	snap := n.DetailedSnapshot()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":         true,
-		"node":       snap,
-		"handshakes": handshakes,
-		"mnemonic":   n.KeyRing().Mnemonic(),
+		"ok":                 true,
+		"node":               snap,
+		"handshakes":         handshakes,
+		"hot_holds_mnemonic": n.KeyRing().Mnemonic() != "",
 	})
 }
 
@@ -3269,17 +3353,33 @@ func (s *Server) buildSecurityOverviewLocked(n *node.Node, snap node.DetailedNod
 		})
 	}
 
+	hotMnemonicCount := s.countHotMnemonicsLocked()
+	activeDelCount := 0
+	revokedDelCount := 0
+	nowUTC := time.Now().UTC()
+	for _, del := range s.delegations {
+		if _, isRev := s.revocations[del.ID]; isRev {
+			revokedDelCount++
+		} else if !nowUTC.After(del.ExpiresAt) {
+			activeDelCount++
+		}
+	}
+
 	return map[string]any{
 		"node_name":   n.Name(),
 		"node_id":     n.ID(),
-		"captured_at": time.Now().UTC(),
+		"captured_at": nowUTC,
 		"identity_crypto": map[string]any{
-			"active_ed25519_key":  snap.Identity.ActiveKeyID,
-			"node_id_sha384":      snap.Identity.NodeID,
-			"mlkem_768_key":       snap.Identity.ActiveKEMKeyID,
-			"mlkem_768_ready":     snap.Identity.ActiveKEMKeyID != "",
-			"verified_handshakes": verifiedHandshakes,
-			"total_peers":         len(snap.Peers),
+			"active_ed25519_key":         snap.Identity.ActiveKeyID,
+			"node_id_sha384":             snap.Identity.NodeID,
+			"mlkem_768_key":              snap.Identity.ActiveKEMKeyID,
+			"mlkem_768_ready":            snap.Identity.ActiveKEMKeyID != "",
+			"verified_handshakes":        verifiedHandshakes,
+			"total_peers":                len(snap.Peers),
+			"hot_nodes_holding_mnemonic": hotMnemonicCount,
+			"active_delegations":         activeDelCount,
+			"revoked_delegations":        revokedDelCount,
+			"root_anchors_count":         len(s.rootAnchors),
 		},
 		"privacy_controls": map[string]any{
 			"private_topics_count":      privateTopics,
@@ -3311,333 +3411,460 @@ func (s *Server) buildSecurityOverviewLocked(n *node.Node, snap node.DetailedNod
 }
 
 // ============================================================================
-// Sovereign Key & Mnemonic Vault APIs (#48)
-// Strictly enforces owned_by_me == true; external peer nodes return HTTP 403.
+// Cold-Root Custody & Offline Ceremony APIs (#59)
+// Zero online root secrets: hot nodes NEVER hold mnemonics; root signers are
+// derived ephemerally during a ceremony and immediately wiped via defer Wipe().
 // ============================================================================
 
-func (s *Server) resolveOwnedNode(nameOrID string) (*node.Node, int, string) {
-	n, ok := s.resolveNode(nameOrID)
-	if !ok {
-		return nil, http.StatusNotFound, fmt.Sprintf("node %q not found", nameOrID)
+func (s *Server) countHotMnemonicsLocked() int {
+	if s.mesh == nil {
+		return 0
 	}
+	count := 0
+	for _, n := range s.mesh.Nodes() {
+		if n.KeyRing().Mnemonic() != "" {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *Server) handleCustodyTree(w http.ResponseWriter, _ *http.Request) {
 	s.mu.RLock()
-	meta := s.roleMeta[n.ID()]
-	s.mu.RUnlock()
-	if !meta.OwnedByMe {
-		return nil, http.StatusForbidden, fmt.Sprintf("access denied: %q is an external peer node — you only hold its public identity, never its private keys or mnemonic", n.Name())
-	}
-	return n, http.StatusOK, ""
-}
+	defer s.mu.RUnlock()
 
-func mlkemFingerprint(raw []byte) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	sum := sha512.Sum384(raw)
-	return "sha384:" + hex.EncodeToString(sum[:16])
-}
+	now := time.Now().UTC()
+	hotMnemonicCount := s.countHotMnemonicsLocked()
 
-func (s *Server) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
-	nodeParam := strings.TrimSpace(r.URL.Query().Get("node"))
-	if nodeParam == "" {
-		writeError(w, http.StatusBadRequest, "query parameter 'node' is required")
-		return
-	}
-	n, status, errMsg := s.resolveOwnedNode(nodeParam)
-	if status != http.StatusOK {
-		writeError(w, status, errMsg)
-		return
+	nodeByID := make(map[string]*node.Node)
+	if s.mesh != nil {
+		for _, n := range s.mesh.Nodes() {
+			nodeByID[n.ID()] = n
+		}
 	}
 
-	kr := n.KeyRing()
-	pub := n.Identity()
+	delsByRoot := make(map[string][]DelegationEntry)
+	for _, delID := range s.delegationOrder {
+		del, ok := s.delegations[delID]
+		if !ok {
+			continue
+		}
+		status := "active"
+		var revPtr *model.RevocationSession
+		if rev, isRev := s.revocations[del.ID]; isRev {
+			status = "revoked"
+			cp := rev
+			revPtr = &cp
+		} else if now.After(del.ExpiresAt) {
+			status = "expired"
+		}
 
-	var edPubHex string
-	if kp, err := kr.ActiveSigningKey(); err == nil {
-		edPubHex = hex.EncodeToString(kp.PublicKey)
-	}
-	var kemFP string
-	if kem, err := kr.ActiveKEMKey(); err == nil && kem.EncapsulationKey != nil {
-		kemFP = mlkemFingerprint(kem.EncapsulationKey.Bytes())
+		nodeName := truncateStr(del.OperationalNodeID, 14)
+		hotHolds := false
+		if n, exists := nodeByID[del.OperationalNodeID]; exists {
+			nodeName = n.Name()
+			hotHolds = n.KeyRing().Mnemonic() != ""
+		}
+
+		delsByRoot[del.RootNodeID] = append(delsByRoot[del.RootNodeID], DelegationEntry{
+			Delegation:       del,
+			NodeName:         nodeName,
+			Status:           status,
+			Revocation:       revPtr,
+			HotHoldsMnemonic: hotHolds,
+		})
 	}
 
-	rotations := pub.Rotations
-	if rotations == nil {
-		rotations = make([]model.KeyRotationEvent, 0)
-	}
-	revocations := pub.Revocations
-	if revocations == nil {
-		revocations = make([]model.Revocation, 0)
+	roots := make([]RootAnchorView, 0, len(s.rootOrder))
+	for _, rootID := range s.rootOrder {
+		anchor, ok := s.rootAnchors[rootID]
+		if !ok {
+			continue
+		}
+		entries := delsByRoot[rootID]
+		if entries == nil {
+			entries = make([]DelegationEntry, 0)
+		}
+		roots = append(roots, RootAnchorView{
+			RootNodeID:    anchor.RootNodeID,
+			RootPublicKey: anchor.RootPublicKey,
+			Label:         anchor.Label,
+			CreatedAt:     anchor.CreatedAt,
+			Delegations:   entries,
+		})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                       true,
-		"node":                     n.Name(),
-		"node_id":                  n.ID(),
-		"mnemonic":                 kr.Mnemonic(),
-		"ed25519_key_id":           pub.ActiveKeyID,
-		"ed25519_public_hex":       edPubHex,
-		"mlkem_key_id":             pub.ActiveKEMKeyID,
-		"mlkem_public_fingerprint": kemFP,
-		"keys":                     pub.Keys,
-		"rotations":                rotations,
-		"revocations":              revocations,
+		"ok":                         true,
+		"hot_nodes_holding_mnemonic": hotMnemonicCount,
+		"roots":                      roots,
+		"available_scopes":           model.DefaultAllowedOperationalScopes(),
+		"forbidden_scopes":           model.RootOnlyForbiddenScopes(),
 	})
 }
 
-type vaultRecoverReq struct {
-	Mnemonic   string `json:"mnemonic"`
-	Passphrase string `json:"passphrase"`
-	Name       string `json:"name"`
-	Spawn      bool   `json:"spawn"`
+type custodyRootGenReq struct {
+	Label            string `json:"label"`
+	BackupPassphrase string `json:"backup_passphrase"`
 }
 
-func (s *Server) handleVaultRecover(w http.ResponseWriter, r *http.Request) {
-	var req vaultRecoverReq
+func (s *Server) handleCustodyRootGenerate(w http.ResponseWriter, r *http.Request) {
+	var req custodyRootGenReq
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	kr, err := crypto.DeriveNodeKeyRingFromMnemonic(req.Mnemonic, req.Passphrase)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+	label := strings.TrimSpace(req.Label)
+	if label == "" {
+		label = "我的离线根身份"
 	}
 
-	matchedName := s.findNodeNameByID(kr.NodeID())
-	spawned := false
-	spawnedName := matchedName
+	mnemonic, root, err := crypto.GenerateOfflineRoot()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer root.Wipe()
 
-	if req.Spawn && matchedName == "" {
-		name := strings.TrimSpace(req.Name)
-		if name == "" {
-			name = "recovered-" + truncateStr(strings.TrimPrefix(kr.NodeID(), "node-"), 6)
-		}
-		if _, exists := s.resolveNode(name); exists {
-			writeError(w, http.StatusConflict, fmt.Sprintf("node name %q is already in use", name))
-			return
-		}
-		profileKR, err := crypto.DeriveNodeKeyRingFromMnemonicWithProfile(
-			req.Mnemonic,
-			req.Passphrase,
-			"principal:"+strings.ToLower(strings.ReplaceAll(name, " ", "-")),
-			name,
-			model.TasteProfile{Purpose: "recovered sovereign node", StyleBiasGuard: true},
-			nil,
-		)
+	var encBackup *crypto.EncryptedKeystore
+	if strings.TrimSpace(req.BackupPassphrase) != "" {
+		ks, err := crypto.ExportEncryptedRootKeystore(mnemonic, root.RootNodeID, req.BackupPassphrase)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if err := s.spawnRecoveredNode(name, profileKR); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		kr = profileKR
-		spawned = true
-		spawnedName = name
-	}
-
-	pub := kr.PublicIdentity()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                    true,
-		"valid":                 true,
-		"node_id":               kr.NodeID(),
-		"ed25519_key_id":        pub.ActiveKeyID,
-		"mlkem_key_id":          pub.ActiveKEMKeyID,
-		"matched_existing_node": matchedName,
-		"spawned":               spawned,
-		"node_name":             spawnedName,
-	})
-}
-
-type vaultRotateReq struct {
-	Node   string `json:"node"`
-	Reason string `json:"reason"`
-}
-
-func (s *Server) handleVaultRotate(w http.ResponseWriter, r *http.Request) {
-	var req vaultRotateReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	n, status, errMsg := s.resolveOwnedNode(req.Node)
-	if status != http.StatusOK {
-		writeError(w, status, errMsg)
-		return
-	}
-	reason := strings.TrimSpace(req.Reason)
-	if reason == "" {
-		reason = "routine sovereign key rotation via Vault"
-	}
-
-	rot, err := crypto.RotateKey(n.KeyRing(), model.AlgEd25519, reason, time.Now().UTC())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	pub := n.Identity()
-	if err := n.Store().SaveIdentity(pub); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"rotation":        rot,
-		"new_key_id":      rot.NewKeyID,
-		"rotations_count": len(pub.Rotations),
-	})
-}
-
-type vaultRevokeReq struct {
-	Node   string `json:"node"`
-	KeyID  string `json:"key_id"`
-	Reason string `json:"reason"`
-}
-
-func (s *Server) handleVaultRevoke(w http.ResponseWriter, r *http.Request) {
-	var req vaultRevokeReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	n, status, errMsg := s.resolveOwnedNode(req.Node)
-	if status != http.StatusOK {
-		writeError(w, status, errMsg)
-		return
-	}
-	keyID := strings.TrimSpace(req.KeyID)
-	if keyID == "" {
-		writeError(w, http.StatusBadRequest, "key_id is required")
-		return
-	}
-	reason := strings.TrimSpace(req.Reason)
-	if reason == "" {
-		reason = "retired or compromised key revoked via Vault"
+		encBackup = ks
 	}
 
 	now := time.Now().UTC()
-	rev, err := crypto.RevokeKey(n.KeyRing(), keyID, reason, now, now, "")
+	s.mu.Lock()
+	if _, exists := s.rootAnchors[root.RootNodeID]; !exists {
+		s.rootOrder = append(s.rootOrder, root.RootNodeID)
+	}
+	s.rootAnchors[root.RootNodeID] = &RootAnchorRecord{
+		RootNodeID:    root.RootNodeID,
+		RootPublicKey: root.RootPublicKeyHex,
+		Label:         label,
+		CreatedAt:     now,
+	}
+	s.mu.Unlock()
+
+	root.Wipe()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                     true,
+		"root_node_id":           root.RootNodeID,
+		"root_public_key":        root.RootPublicKeyHex,
+		"label":                  label,
+		"mnemonic_once":          mnemonic,
+		"encrypted_backup":       encBackup,
+		"server_retained_secret": false,
+	})
+}
+
+type custodyDelegateReq struct {
+	Mnemonic       string                  `json:"mnemonic"`
+	Passphrase     string                  `json:"passphrase"`
+	TargetNodeName string                  `json:"target_node_name"`
+	DeviceLabel    string                  `json:"device_label"`
+	Scopes         []model.DelegationScope `json:"scopes"`
+	TTLDays        int                     `json:"ttl_days"`
+	SpawnIfMissing bool                    `json:"spawn_if_missing"`
+}
+
+func (s *Server) handleCustodyDelegate(w http.ResponseWriter, r *http.Request) {
+	var req custodyDelegateReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	scopes := req.Scopes
+	if len(scopes) == 0 {
+		scopes = model.DefaultAllowedOperationalScopes()
+	}
+	for _, sc := range scopes {
+		if model.IsForbiddenDelegationScope(sc) {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("forbidden root-only scope %q cannot be delegated to a hot operational node", sc))
+			return
+		}
+	}
+
+	targetName := strings.TrimSpace(req.TargetNodeName)
+	if targetName == "" {
+		writeError(w, http.StatusBadRequest, "target_node_name is required")
+		return
+	}
+
+	root, err := crypto.DeriveRootSignerFromMnemonic(req.Mnemonic, req.Passphrase)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	pub := n.Identity()
-	if err := n.Store().SaveIdentity(pub); err != nil {
+	defer root.Wipe()
+
+	targetNode, exists := s.resolveNode(targetName)
+	if !exists {
+		if !req.SpawnIfMissing {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("target node %q not found (set spawn_if_missing=true to create a fresh hot node)", targetName))
+			return
+		}
+		var err error
+		targetNode, err = s.spawnHotOperationalNode(targetName)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+
+	kp, err := targetNode.KeyRing().ActiveSigningKey()
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                true,
-		"revocation":        rev,
-		"revocations_count": len(pub.Revocations),
-	})
-}
-
-type vaultExportReq struct {
-	Node       string `json:"node"`
-	Passphrase string `json:"passphrase"`
-}
-
-func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
-	var req vaultExportReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+	ttlDays := req.TTLDays
+	if ttlDays <= 0 {
+		ttlDays = 90
 	}
-	n, status, errMsg := s.resolveOwnedNode(req.Node)
-	if status != http.StatusOK {
-		writeError(w, status, errMsg)
-		return
+	deviceLabel := strings.TrimSpace(req.DeviceLabel)
+	if deviceLabel == "" {
+		deviceLabel = targetNode.Name() + "-hot-device"
 	}
-	ks, err := crypto.ExportEncryptedKeystore(n.KeyRing(), req.Passphrase)
+
+	issuedAt := time.Now().UTC().Add(-1 * time.Minute)
+	del, err := root.IssueDelegationSession(
+		targetNode.ID(),
+		kp.KeyID,
+		hex.EncodeToString(kp.PublicKey),
+		targetNode.Identity().ActiveKEMKeyID,
+		deviceLabel,
+		scopes,
+		time.Duration(ttlDays)*24*time.Hour,
+		issuedAt,
+	)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
+	s.mu.Lock()
+	if _, anchorExists := s.rootAnchors[root.RootNodeID]; !anchorExists {
+		s.rootAnchors[root.RootNodeID] = &RootAnchorRecord{
+			RootNodeID:    root.RootNodeID,
+			RootPublicKey: root.RootPublicKeyHex,
+			Label:         "离线根身份 (" + truncateStr(root.RootNodeID, 12) + ")",
+			CreatedAt:     issuedAt,
+		}
+		s.rootOrder = append(s.rootOrder, root.RootNodeID)
+	}
+	s.delegations[del.ID] = del
+	s.delegationOrder = append(s.delegationOrder, del.ID)
+	s.mu.Unlock()
+
+	root.Wipe()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":       true,
-		"keystore": ks,
+		"ok":                 true,
+		"delegation":         del,
+		"node_name":          targetNode.Name(),
+		"root_signer_wiped":  root.IsWiped(),
+		"hot_holds_mnemonic": targetNode.KeyRing().Mnemonic() != "",
 	})
 }
 
-type vaultImportReq struct {
-	Keystore   *crypto.EncryptedKeystore `json:"keystore"`
-	Passphrase string                    `json:"passphrase"`
-	Name       string                    `json:"name"`
+type custodyRevokeReq struct {
+	Mnemonic     string `json:"mnemonic"`
+	Passphrase   string `json:"passphrase"`
+	DelegationID string `json:"delegation_id"`
+	Reason       string `json:"reason"`
 }
 
-func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
-	var req vaultImportReq
+func (s *Server) handleCustodyRevoke(w http.ResponseWriter, r *http.Request) {
+	var req custodyRevokeReq
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.Keystore == nil {
-		writeError(w, http.StatusBadRequest, "keystore is required")
+	delID := strings.TrimSpace(req.DelegationID)
+	if delID == "" {
+		writeError(w, http.StatusBadRequest, "delegation_id is required")
 		return
 	}
-	kr, err := crypto.ImportEncryptedKeystore(req.Keystore, req.Passphrase)
+
+	s.mu.RLock()
+	del, ok := s.delegations[delID]
+	s.mu.RUnlock()
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("delegation %q not found", delID))
+		return
+	}
+
+	root, err := crypto.DeriveRootSignerFromMnemonic(req.Mnemonic, req.Passphrase)
 	if err != nil {
-		status := http.StatusBadRequest
-		if errors.Is(err, crypto.ErrKeystoreDecryptFailed) {
-			status = http.StatusForbidden
-		}
-		writeError(w, status, err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	defer root.Wipe()
+
+	if root.RootNodeID != del.RootNodeID {
+		writeError(w, http.StatusForbidden, fmt.Sprintf("mnemonic derives root %s, which does not match delegation root %s", root.RootNodeID, del.RootNodeID))
 		return
 	}
 
-	matchedName := s.findNodeNameByID(kr.NodeID())
-	spawned := false
-	spawnedName := matchedName
-
-	if name := strings.TrimSpace(req.Name); name != "" && matchedName == "" {
-		if _, exists := s.resolveNode(name); exists {
-			writeError(w, http.StatusConflict, fmt.Sprintf("node name %q is already in use", name))
-			return
-		}
-		if err := s.spawnRecoveredNode(name, kr); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		spawned = true
-		spawnedName = name
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "emergency hot-node revocation via offline root ceremony"
+	}
+	eff := time.Now().UTC()
+	if !eff.After(del.IssuedAt) {
+		eff = del.IssuedAt.Add(2 * time.Second)
 	}
 
-	pub := kr.PublicIdentity()
+	rev, err := root.IssueRevocationSession(del, reason, eff)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	s.mu.Lock()
+	s.revocations[del.ID] = rev
+	s.mu.Unlock()
+
+	root.Wipe()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                    true,
-		"node_id":               kr.NodeID(),
-		"ed25519_key_id":        pub.ActiveKeyID,
-		"mlkem_key_id":          pub.ActiveKEMKeyID,
-		"matched_existing_node": matchedName,
-		"spawned":               spawned,
-		"node_name":             spawnedName,
+		"ok":                               true,
+		"revocation":                       rev,
+		"root_signer_wiped":                root.IsWiped(),
+		"pre_revocation_history_preserved": true,
 	})
 }
 
-func (s *Server) findNodeNameByID(nodeID string) string {
-	s.mu.RLock()
-	m := s.mesh
-	s.mu.RUnlock()
-	if m == nil {
-		return ""
-	}
-	if existing, ok := m.GetNode(nodeID); ok {
-		return existing.Name()
-	}
-	return ""
+type custodyVerifyChainReq struct {
+	DelegationID string `json:"delegation_id"`
 }
 
-func (s *Server) spawnRecoveredNode(name string, kr *crypto.NodeKeyRing) error {
+func (s *Server) handleCustodyVerifyChain(w http.ResponseWriter, r *http.Request) {
+	var req custodyVerifyChainReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	delID := strings.TrimSpace(req.DelegationID)
+	if delID == "" {
+		writeError(w, http.StatusBadRequest, "delegation_id is required")
+		return
+	}
+
+	s.mu.RLock()
+	del, ok := s.delegations[delID]
+	rev, isRev := s.revocations[delID]
+	m := s.mesh
+	s.mu.RUnlock()
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("delegation %q not found", delID))
+		return
+	}
+
+	var targetNode *node.Node
+	if m != nil {
+		targetNode, _ = m.GetNode(del.OperationalNodeID)
+	}
+	if targetNode == nil {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("operational node %s not found in mesh", del.OperationalNodeID))
+		return
+	}
+
+	var revList []model.RevocationSession
+	status := "active"
+	now := time.Now().UTC()
+	if isRev {
+		status = "revoked"
+		revList = []model.RevocationSession{rev}
+	} else if now.After(del.ExpiresAt) {
+		status = "expired"
+	}
+
+	kr := targetNode.KeyRing()
+	allowedScope := model.ScopeManageBudgets
+	if len(del.AllowedScopes) > 0 {
+		allowedScope = del.AllowedScopes[0]
+	}
+
+	signTest := func(label string, ts time.Time) ([]byte, model.Signature, error) {
+		h, err := crypto.CanonicalHash(map[string]any{
+			"delegation_id": del.ID,
+			"test":          label,
+			"ts":            ts.UTC().Format(time.RFC3339Nano),
+		})
+		if err != nil {
+			return nil, model.Signature{}, err
+		}
+		sig, err := kr.SignDigestAt(del.OperationalKeyID, "operational_action:v1", h, ts)
+		return []byte(h), sig, err
+	}
+
+	ts1 := now
+	check1Name := "允许权限归属根身份 (" + string(allowedScope) + ")"
+	check1Expected := "PASS (归属根身份)"
+	if isRev {
+		ts1 = rev.EffectiveAt.Add(-30 * time.Second)
+		if ts1.Before(del.IssuedAt) {
+			ts1 = del.IssuedAt.Add(rev.EffectiveAt.Sub(del.IssuedAt) / 2)
+		}
+		check1Name = "吊销前历史工作归属保留 (" + string(allowedScope) + ")"
+		check1Expected = "PASS (HistoricalPreRevocation=true)"
+	}
+	d1, s1, err := signTest("allowed-scope", ts1)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	res1 := crypto.VerifyOperationalSignature(d1, s1, allowedScope, del, revList, ts1)
+	c1Passed := res1.Valid && (!isRev || res1.HistoricalPreRevocation)
+
+	d2, s2, err := signTest("forbidden-scope", ts1)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	res2 := crypto.VerifyOperationalSignature(d2, s2, model.ScopeModifyRootIdentity, del, revList, ts1)
+	c2Passed := !res2.Valid
+
+	var ts3 time.Time
+	check3Name := "过期后签名自动失效边界"
+	if isRev {
+		ts3 = rev.EffectiveAt.Add(5 * time.Second)
+		check3Name = "吊销生效后热节点签名作废"
+	} else {
+		ts3 = del.ExpiresAt.Add(1 * time.Hour)
+	}
+	d3, s3, err := signTest("boundary-cutoff", ts3)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	res3 := crypto.VerifyOperationalSignature(d3, s3, allowedScope, del, revList, ts3)
+	c3Passed := !res3.Valid
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"delegation_id": del.ID,
+		"root_node_id":  del.RootNodeID,
+		"node_name":     targetNode.Name(),
+		"status":        status,
+		"checks": []map[string]any{
+			{"name": check1Name, "expected": check1Expected, "passed": c1Passed, "result": res1},
+			{"name": "越权尝试修改根身份 (modify_root_identity)", "expected": "REJECTED (红线拦截)", "passed": c2Passed, "result": res2},
+			{"name": check3Name, "expected": "REJECTED (边界作废)", "passed": c3Passed, "result": res3},
+		},
+	})
+}
+
+func (s *Server) spawnHotOperationalNode(name string) (*node.Node, error) {
 	s.mu.RLock()
 	m := s.mesh
 	s.mu.RUnlock()
 	if m == nil {
-		return errors.New("mesh not initialized")
+		return nil, errors.New("mesh not initialized")
 	}
 
 	qCfg := model.QuotaConfig{
@@ -3653,7 +3880,6 @@ func (s *Server) spawnRecoveredNode(name string, kr *crypto.NodeKeyRing) error {
 	n, err := m.SpawnNode(node.Config{
 		Name:        name,
 		BaseDir:     s.dataDir,
-		KeyRing:     kr,
 		QuotaConfig: qCfg,
 		Principal: model.Principal{
 			ID:          "principal:" + strings.ToLower(strings.ReplaceAll(name, " ", "-")),
@@ -3662,12 +3888,12 @@ func (s *Server) spawnRecoveredNode(name string, kr *crypto.NodeKeyRing) error {
 			Kind:        model.PrincipalHuman,
 		},
 		TasteProfile: model.TasteProfile{
-			Purpose:        "recovered sovereign node",
+			Purpose:        "delegated hot operational management node",
 			StyleBiasGuard: true,
 		},
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	for _, peer := range m.Nodes() {
@@ -3680,13 +3906,13 @@ func (s *Server) spawnRecoveredNode(name string, kr *crypto.NodeKeyRing) error {
 	s.mu.Lock()
 	s.roleMeta[n.ID()] = NodeRoleMeta{
 		Name:        name,
-		RoleEN:      "Recovered Sovereign Node",
-		RoleZH:      "助记词/密钥库恢复节点",
-		Description: "Recovered deterministically from self-custodied 12-word mnemonic or encrypted keystore.",
+		RoleEN:      "Delegated Hot Management Node",
+		RoleZH:      "受根授权的热管理节点",
+		Description: "Operational hot node holding zero root mnemonic; governed by signed Cold-Root DelegationSession.",
 		QuotaConfig: qCfg,
 		Color:       "#2fb980",
 		OwnedByMe:   true,
 	}
 	s.mu.Unlock()
-	return nil
+	return n, nil
 }

@@ -138,31 +138,32 @@ func TestDeriveNodeKeyRingFromMnemonicDeterministic(t *testing.T) {
 		t.Fatal("different passphrase unexpectedly derived the same NodeID")
 	}
 
-	// GenerateNodeKeyRing must automatically attach a recoverable 12-word mnemonic
-	// and NEVER expose it in PublicIdentity().
+	// CRITICAL INVARIANT: Hot operational nodes generated via GenerateNodeKeyRing
+	// MUST NOT store a root mnemonic online (Mnemonic() == ""), and PublicIdentity()
+	// never leaks any mnemonic.
 	fresh, err := GenerateNodeKeyRing("prin-fresh", "fresh-node", model.TasteProfile{Purpose: "test"})
 	if err != nil {
 		t.Fatalf("GenerateNodeKeyRing failed: %v", err)
 	}
-	if err := ValidateMnemonic(fresh.Mnemonic()); err != nil {
-		t.Fatalf("GenerateNodeKeyRing mnemonic invalid: %v", err)
-	}
-	recovered, err := DeriveNodeKeyRingFromMnemonic(fresh.Mnemonic(), "")
-	if err != nil {
-		t.Fatalf("recover from GenerateNodeKeyRing mnemonic failed: %v", err)
-	}
-	if recovered.NodeID() != fresh.NodeID() {
-		t.Fatalf("recovered NodeID %s != generated NodeID %s", recovered.NodeID(), fresh.NodeID())
+	if fresh.Mnemonic() != "" {
+		t.Fatalf("hot operational NodeKeyRing must NOT hold a root mnemonic, got %q", fresh.Mnemonic())
 	}
 
-	pubJSON, _ := json.Marshal(fresh.PublicIdentity())
-	if strings.Contains(string(pubJSON), fresh.Mnemonic()) {
+	pubJSON, _ := json.Marshal(kr1.PublicIdentity())
+	if strings.Contains(string(pubJSON), kr1.Mnemonic()) {
 		t.Fatal("mnemonic leaked into PublicIdentity JSON")
 	}
 }
 
 func TestEncryptedKeystoreExportImportRoundTrip(t *testing.T) {
-	kr := newTestKeyRing(t, "alice")
+	phrase, err := GenerateMnemonic()
+	if err != nil {
+		t.Fatalf("GenerateMnemonic failed: %v", err)
+	}
+	kr, err := DeriveNodeKeyRingFromMnemonicWithProfile(phrase, "", "prin-alice", "alice", model.TasteProfile{Purpose: "backup test"}, defaultRegistry)
+	if err != nil {
+		t.Fatalf("DeriveNodeKeyRingFromMnemonicWithProfile failed: %v", err)
+	}
 	oldKeyID := kr.Identity.ActiveKeyID
 	t1 := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
 

@@ -697,171 +697,185 @@ func TestOwnedNodesTopicBudgetsDigestAndSecurityOverview(t *testing.T) {
 	}
 }
 
-func TestSovereignKeyAndMnemonicVault(t *testing.T) {
-	// Also exercise persistent --data-dir mode on owned nodes.
+func TestColdRootDelegationAndRevocationCeremonies(t *testing.T) {
+	// Exercise persistent --data-dir mode on owned nodes as well.
 	srv, err := web.NewServerWithDataDir(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewServerWithDataDir() error: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	// 1. External peer node (meridian) MUST return 403 Forbidden!
-	forbidRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/vault/keys?node=meridian", nil)
-	if forbidRec.Code != http.StatusForbidden {
-		t.Fatalf("GET /api/vault/keys?node=meridian status = %d, want 403", forbidRec.Code)
+	// 1. Old online plaintext mnemonic vault MUST be completely removed (404)!
+	oldVaultRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/vault/keys?node=atlas", nil)
+	if oldVaultRec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/vault/keys status = %d, want 404 (removed)", oldVaultRec.Code)
 	}
 
-	// 2. Owned node (atlas) returns 12-word mnemonic + Ed25519 + ML-KEM-768 metadata
-	keysRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/vault/keys?node=atlas", nil)
-	if keysRec.Code != http.StatusOK {
-		t.Fatalf("GET /api/vault/keys?node=atlas status = %d: %s", keysRec.Code, keysRec.Body.String())
+	// 2. GET /api/custody/tree proves hot_nodes_holding_mnemonic == 0 and seeded atlas/nova delegations exist
+	treeRec := doJSON(t, srv.Handler(), http.MethodGet, "/api/custody/tree", nil)
+	if treeRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/custody/tree status = %d: %s", treeRec.Code, treeRec.Body.String())
 	}
-	var keysResp struct {
-		Node                   string `json:"node"`
-		NodeID                 string `json:"node_id"`
-		Mnemonic               string `json:"mnemonic"`
-		Ed25519KeyID           string `json:"ed25519_key_id"`
-		Ed25519PublicHex       string `json:"ed25519_public_hex"`
-		MLKEMKeyID             string `json:"mlkem_key_id"`
-		MLKEMPublicFingerprint string `json:"mlkem_public_fingerprint"`
+	var treeResp struct {
+		HotNodesHoldingMnemonic int                  `json:"hot_nodes_holding_mnemonic"`
+		Roots                   []web.RootAnchorView `json:"roots"`
 	}
-	if err := json.Unmarshal(keysRec.Body.Bytes(), &keysResp); err != nil {
-		t.Fatalf("decode vault keys: %v", err)
+	if err := json.Unmarshal(treeRec.Body.Bytes(), &treeResp); err != nil {
+		t.Fatalf("decode custody tree: %v", err)
 	}
-	if len(strings.Fields(keysResp.Mnemonic)) != 12 {
-		t.Fatalf("expected 12-word mnemonic, got %q", keysResp.Mnemonic)
+	if treeResp.HotNodesHoldingMnemonic != 0 {
+		t.Fatalf("hot_nodes_holding_mnemonic = %d, want 0", treeResp.HotNodesHoldingMnemonic)
 	}
-	if keysResp.Ed25519PublicHex == "" || keysResp.MLKEMPublicFingerprint == "" {
-		t.Fatalf("expected non-empty Ed25519 & ML-KEM fingerprints: %+v", keysResp)
+	if len(treeResp.Roots) == 0 || len(treeResp.Roots[0].Delegations) < 2 {
+		t.Fatalf("expected seeded demo Cold-Root with atlas & nova delegations, got %+v", treeResp.Roots)
 	}
 
-	// 3. Deterministic recovery with atlas's mnemonic MUST match atlas's exact NodeID
-	recMatch := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/recover", map[string]any{
-		"mnemonic": keysResp.Mnemonic,
-		"spawn":    false,
+	// 3. POST /api/custody/root/generate returns 12-word mnemonic ONCE + optional encrypted backup (zero server retention)
+	genRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/root/generate", map[string]any{
+		"label":             "My Sovereign Offline Root",
+		"backup_passphrase": "offline-vault-passphrase",
 	})
-	if recMatch.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/recover status = %d: %s", recMatch.Code, recMatch.Body.String())
+	if genRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/custody/root/generate status = %d: %s", genRec.Code, genRec.Body.String())
 	}
-	var matchResp struct {
-		Valid               bool   `json:"valid"`
-		NodeID              string `json:"node_id"`
-		MatchedExistingNode string `json:"matched_existing_node"`
+	var genResp struct {
+		RootNodeID           string                    `json:"root_node_id"`
+		MnemonicOnce         string                    `json:"mnemonic_once"`
+		EncryptedBackup      *crypto.EncryptedKeystore `json:"encrypted_backup"`
+		ServerRetainedSecret bool                      `json:"server_retained_secret"`
 	}
-	_ = json.Unmarshal(recMatch.Body.Bytes(), &matchResp)
-	if !matchResp.Valid || matchResp.NodeID != keysResp.NodeID || matchResp.MatchedExistingNode != "atlas" {
-		t.Fatalf("deterministic recovery mismatch: got %+v, want node_id=%s matched=atlas", matchResp, keysResp.NodeID)
+	if err := json.Unmarshal(genRec.Body.Bytes(), &genResp); err != nil {
+		t.Fatalf("decode root generate: %v", err)
+	}
+	if len(strings.Fields(genResp.MnemonicOnce)) != 12 || genResp.ServerRetainedSecret {
+		t.Fatalf("unexpected root generate response: %+v", genResp)
+	}
+	if genResp.EncryptedBackup == nil || genResp.EncryptedBackup.Ciphertext == "" {
+		t.Fatalf("expected encrypted_backup keystore when backup_passphrase provided")
 	}
 
-	// 4. Recover & spawn a brand-new node from a fresh valid 12-word mnemonic
-	freshPhrase, err := crypto.GenerateMnemonic()
+	// 4. Reject forbidden root-only scope in delegation ceremony (400)
+	forbidScopeRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/ceremony/delegate", map[string]any{
+		"mnemonic":         genResp.MnemonicOnce,
+		"target_node_name": "steward",
+		"scopes":           []string{"modify_root_identity"},
+		"spawn_if_missing": true,
+	})
+	if forbidScopeRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on forbidden scope delegation, got %d", forbidScopeRec.Code)
+	}
+
+	// 5. POST /api/custody/ceremony/delegate spawns a fresh hot operational node 'steward' (zero mnemonic held!)
+	delRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/ceremony/delegate", map[string]any{
+		"mnemonic":         genResp.MnemonicOnce,
+		"target_node_name": "steward",
+		"device_label":     "steward-laptop-hot",
+		"scopes":           []string{"manage_budgets", "manage_topics", "send_messages"},
+		"ttl_days":         60,
+		"spawn_if_missing": true,
+	})
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/custody/ceremony/delegate status = %d: %s", delRec.Code, delRec.Body.String())
+	}
+	var delResp struct {
+		Delegation struct {
+			ID         string `json:"id"`
+			RootNodeID string `json:"root_node_id"`
+		} `json:"delegation"`
+		NodeName         string `json:"node_name"`
+		RootSignerWiped  bool   `json:"root_signer_wiped"`
+		HotHoldsMnemonic bool   `json:"hot_holds_mnemonic"`
+	}
+	if err := json.Unmarshal(delRec.Body.Bytes(), &delResp); err != nil {
+		t.Fatalf("decode delegate: %v", err)
+	}
+	if !delResp.RootSignerWiped || delResp.HotHoldsMnemonic || delResp.NodeName != "steward" || delResp.Delegation.RootNodeID != genResp.RootNodeID {
+		t.Fatalf("unexpected delegate response: %+v", delResp)
+	}
+
+	// 6. POST /api/custody/verify-chain (active delegation -> all 3 checks pass)
+	verRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/verify-chain", map[string]any{
+		"delegation_id": delResp.Delegation.ID,
+	})
+	if verRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/custody/verify-chain status = %d: %s", verRec.Code, verRec.Body.String())
+	}
+	var verResp struct {
+		Status string `json:"status"`
+		Checks []struct {
+			Name   string `json:"name"`
+			Passed bool   `json:"passed"`
+		} `json:"checks"`
+	}
+	_ = json.Unmarshal(verRec.Body.Bytes(), &verResp)
+	if verResp.Status != "active" || len(verResp.Checks) != 3 {
+		t.Fatalf("unexpected verify-chain response: %+v", verResp)
+	}
+	for _, c := range verResp.Checks {
+		if !c.Passed {
+			t.Fatalf("active verify-chain check failed: %+v", c)
+		}
+	}
+
+	// 7. POST /api/custody/ceremony/revoke with WRONG mnemonic -> 403 Forbidden
+	wrongMnemonic, err := crypto.GenerateMnemonic()
 	if err != nil {
 		t.Fatalf("GenerateMnemonic: %v", err)
 	}
-	recSpawn := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/recover", map[string]any{
-		"mnemonic": freshPhrase,
-		"name":     "lyra",
-		"spawn":    true,
+	wrongRevRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/ceremony/revoke", map[string]any{
+		"mnemonic":      wrongMnemonic,
+		"delegation_id": delResp.Delegation.ID,
+		"reason":        "unauthorized revoke attempt",
 	})
-	if recSpawn.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/recover (spawn) status = %d: %s", recSpawn.Code, recSpawn.Body.String())
-	}
-	var spawnRecResp struct {
-		Spawned  bool   `json:"spawned"`
-		NodeName string `json:"node_name"`
-		NodeID   string `json:"node_id"`
-	}
-	_ = json.Unmarshal(recSpawn.Body.Bytes(), &spawnRecResp)
-	if !spawnRecResp.Spawned || spawnRecResp.NodeName != "lyra" || spawnRecResp.NodeID == "" {
-		t.Fatalf("expected spawned lyra node: %+v", spawnRecResp)
+	if wrongRevRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on wrong root mnemonic revoke, got %d: %s", wrongRevRec.Code, wrongRevRec.Body.String())
 	}
 
-	// 5. POST /api/mesh/nodes returns one-time 12-word mnemonic
-	newNodeRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/nodes", map[string]any{
-		"name": "cygnus",
-	})
-	if newNodeRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/mesh/nodes status = %d: %s", newNodeRec.Code, newNodeRec.Body.String())
-	}
-	var newNodeResp struct {
-		Mnemonic string `json:"mnemonic"`
-	}
-	_ = json.Unmarshal(newNodeRec.Body.Bytes(), &newNodeResp)
-	if len(strings.Fields(newNodeResp.Mnemonic)) != 12 {
-		t.Fatalf("expected 12-word mnemonic in spawn response, got %q", newNodeResp.Mnemonic)
-	}
-
-	// 6. Rotate key & revoke old key on atlas
-	oldKeyID := keysResp.Ed25519KeyID
-	rotRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/rotate", map[string]any{
-		"node":   "atlas",
-		"reason": "scheduled quarterly rotation",
-	})
-	if rotRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/rotate status = %d: %s", rotRec.Code, rotRec.Body.String())
-	}
-	var rotResp struct {
-		NewKeyID       string `json:"new_key_id"`
-		RotationsCount int    `json:"rotations_count"`
-	}
-	_ = json.Unmarshal(rotRec.Body.Bytes(), &rotResp)
-	if rotResp.NewKeyID == "" || rotResp.NewKeyID == oldKeyID || rotResp.RotationsCount != 1 {
-		t.Fatalf("unexpected rotate response: %+v", rotResp)
-	}
-
-	revRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/revoke", map[string]any{
-		"node":   "atlas",
-		"key_id": oldKeyID,
-		"reason": "retiring rotated key",
+	// 8. POST /api/custody/ceremony/revoke with RIGHT mnemonic -> 200 OK & root wiped
+	revRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/ceremony/revoke", map[string]any{
+		"mnemonic":      genResp.MnemonicOnce,
+		"delegation_id": delResp.Delegation.ID,
+		"reason":        "hot device lost — emergency cutoff",
 	})
 	if revRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/revoke status = %d: %s", revRec.Code, revRec.Body.String())
+		t.Fatalf("POST /api/custody/ceremony/revoke status = %d: %s", revRec.Code, revRec.Body.String())
 	}
 	var revResp struct {
-		RevocationsCount int `json:"revocations_count"`
+		RootSignerWiped               bool `json:"root_signer_wiped"`
+		PreRevocationHistoryPreserved bool `json:"pre_revocation_history_preserved"`
 	}
 	_ = json.Unmarshal(revRec.Body.Bytes(), &revResp)
-	if revResp.RevocationsCount != 1 {
-		t.Fatalf("expected revocations_count = 1, got %d", revResp.RevocationsCount)
+	if !revResp.RootSignerWiped || !revResp.PreRevocationHistoryPreserved {
+		t.Fatalf("unexpected revoke response: %+v", revResp)
 	}
 
-	// 7. Export AES-256-GCM EncryptedKeystore & Import (wrong passphrase -> 403, right passphrase -> 200)
-	expRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/export", map[string]any{
-		"node":       "atlas",
-		"passphrase": "correct-horse-battery-staple",
+	// 9. POST /api/custody/verify-chain AFTER revocation -> all 3 checks PASS
+	//    (pre-revocation history preserved with HistoricalPreRevocation=true; forbidden scope rejected; post-revocation rejected!)
+	verAfterRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/custody/verify-chain", map[string]any{
+		"delegation_id": delResp.Delegation.ID,
 	})
-	if expRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/export status = %d: %s", expRec.Code, expRec.Body.String())
+	if verAfterRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/custody/verify-chain (after revoke) status = %d: %s", verAfterRec.Code, verAfterRec.Body.String())
 	}
-	var expResp struct {
-		Keystore *crypto.EncryptedKeystore `json:"keystore"`
+	var verAfterResp struct {
+		Status string `json:"status"`
+		Checks []struct {
+			Name   string `json:"name"`
+			Passed bool   `json:"passed"`
+			Result struct {
+				Valid                   bool `json:"valid"`
+				HistoricalPreRevocation bool `json:"historical_pre_revocation"`
+			} `json:"result"`
+		} `json:"checks"`
 	}
-	_ = json.Unmarshal(expRec.Body.Bytes(), &expResp)
-	if expResp.Keystore == nil || expResp.Keystore.Ciphertext == "" {
-		t.Fatalf("expected encrypted keystore")
+	_ = json.Unmarshal(verAfterRec.Body.Bytes(), &verAfterResp)
+	if verAfterResp.Status != "revoked" || len(verAfterResp.Checks) != 3 {
+		t.Fatalf("unexpected post-revoke verify-chain: %+v", verAfterResp)
 	}
-
-	wrongImp := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/import", map[string]any{
-		"keystore":   expResp.Keystore,
-		"passphrase": "wrong-passphrase",
-	})
-	if wrongImp.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 on wrong passphrase, got %d: %s", wrongImp.Code, wrongImp.Body.String())
+	if !verAfterResp.Checks[0].Passed || !verAfterResp.Checks[0].Result.HistoricalPreRevocation {
+		t.Fatalf("expected check[0] to preserve pre-revocation history: %+v", verAfterResp.Checks[0])
 	}
-
-	goodImp := doJSON(t, srv.Handler(), http.MethodPost, "/api/vault/import", map[string]any{
-		"keystore":   expResp.Keystore,
-		"passphrase": "correct-horse-battery-staple",
-	})
-	if goodImp.Code != http.StatusOK {
-		t.Fatalf("POST /api/vault/import status = %d: %s", goodImp.Code, goodImp.Body.String())
-	}
-	var impResp struct {
-		NodeID              string `json:"node_id"`
-		MatchedExistingNode string `json:"matched_existing_node"`
-	}
-	_ = json.Unmarshal(goodImp.Body.Bytes(), &impResp)
-	if impResp.NodeID != keysResp.NodeID || impResp.MatchedExistingNode != "atlas" {
-		t.Fatalf("unexpected import response: %+v", impResp)
+	if !verAfterResp.Checks[1].Passed || !verAfterResp.Checks[2].Passed {
+		t.Fatalf("expected forbidden & post-revocation checks to pass: %+v", verAfterResp.Checks)
 	}
 }

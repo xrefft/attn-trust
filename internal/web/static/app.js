@@ -29,7 +29,7 @@
       noData: "No records yet",
       copied: "Copied node SHA-384 fingerprint",
       meshResetOk: "Demo network reset to initial state",
-      vaultBtn: "Keys & Mnemonic",
+      custodyBtn: "Root & Delegation",
     },
     zh: {
       brandSub: "个人信任与安全工作台",
@@ -53,7 +53,7 @@
       noData: "暂无记录",
       copied: "已复制节点 SHA-384 身份指纹",
       meshResetOk: "已重置为初始演示节点网络",
-      vaultBtn: "密钥与助记词",
+      custodyBtn: "根授权与热密钥",
     },
   };
 
@@ -78,12 +78,11 @@
     lastBundleExport: null,
     lastBundleImport: null,
     lastDecryptResult: null,
-    vaultKeys: null,
-    vaultError: null,
-    mnemonicRevealed: false,
-    lastRecoverResult: null,
-    lastKeystoreExport: null,
-    lastKeystoreImport: null,
+    custodyTree: null,
+    custodyVerifyResults: {},
+    ceremonyMnemonicDraft: "",
+    lastDelegateResult: null,
+    lastRevokeResult: null,
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -276,20 +275,17 @@
     });
     if (viewName === "security") {
       loadSecurityOverview();
-      loadVaultKeys();
+      loadCustodyTree();
     }
     renderActiveView();
   }
 
   function selectActiveNode(nodeID) {
     state.activeNodeID = nodeID;
-    state.mnemonicRevealed = false;
-    state.vaultKeys = null;
-    state.vaultError = null;
     renderChrome();
     if (state.view === "security") {
       loadSecurityOverview();
-      loadVaultKeys();
+      loadCustodyTree();
     }
     renderActiveView();
   }
@@ -342,8 +338,6 @@
       $("#top-node-dot").classList.toggle("offline", !active.online);
       $("#top-node-name").textContent = nodeDisplayName(active);
       $("#top-node-owner").classList.toggle("hidden", !isOwnedNode(active));
-      const vaultBtn = $("#btn-open-vault");
-      if (vaultBtn) vaultBtn.classList.toggle("hidden", !isOwnedNode(active));
       $("#top-node-id").textContent = shortID(active.node_id, 10, 4);
 
       const qs = active.quota_state || {};
@@ -390,29 +384,16 @@
     getActiveNode();
     renderChrome();
     if (state.view === "security") {
-      await Promise.all([loadSecurityOverview(true), loadVaultKeys(true)]);
+      await Promise.all([loadSecurityOverview(true), loadCustodyTree(true)]);
     }
     renderActiveView();
     return true;
   }
 
-  async function loadVaultKeys(skipRender = false) {
-    const active = getActiveNode();
-    if (!active || !isOwnedNode(active)) {
-      state.vaultKeys = null;
-      state.vaultError = null;
-      state.mnemonicRevealed = false;
-      if (!skipRender && state.view === "security") renderActiveView();
-      return;
-    }
-    const name = nodeDisplayName(active);
-    const { ok, data } = await api(`/api/vault/keys?node=${encodeURIComponent(name)}`);
+  async function loadCustodyTree(skipRender = false) {
+    const { ok, data } = await api("/api/custody/tree");
     if (ok) {
-      state.vaultKeys = data;
-      state.vaultError = null;
-    } else {
-      state.vaultKeys = null;
-      state.vaultError = data.error || "Unable to load vault keys";
+      state.custodyTree = data;
     }
     if (!skipRender && state.view === "security") renderActiveView();
   }
@@ -552,46 +533,87 @@
         if (data.node && data.node.node_id) {
           selectActiveNode(data.node.node_id);
         }
-        toast(bi(`Launched "${payload.name}" (${data.handshakes || 0} peer handshakes)`, `已发起新节点「${payload.name}」（完成 ${data.handshakes || 0} 次身份握手）`), "ok");
-        if (data.mnemonic) {
-          openMnemonicBackupModal(payload.name, data.node && data.node.node_id, data.mnemonic);
-        }
+        toast(
+          bi(
+            `New hot node "${payload.name}" launched (zero root secret on device). Open Security Center to sign a Delegation Session with your offline root mnemonic.`,
+            `新热节点「${payload.name}」已创建（零根密钥驻留），可前往安全中心用离线根助记词为其签发根授权会话`
+          ),
+          "ok"
+        );
       });
     });
   }
 
-  function openMnemonicBackupModal(nodeName, nodeID, phrase) {
-    const words = String(phrase || "").trim().split(/\s+/).filter(Boolean);
+  function openRootOnceModal(rootData) {
+    const phrase = String((rootData && rootData.mnemonic_once) || "").trim();
+    const words = phrase.split(/\s+/).filter(Boolean);
+    const rootID = (rootData && rootData.root_node_id) || "";
+    const label = (rootData && rootData.label) || bi("Offline Root Identity", "离线根身份");
+    const encBackup = rootData && rootData.encrypted_backup;
+
     openModal(`
-      <div class="card-header">
-        <div>
-          <h3 class="card-title">🔑 ${bi("Back Up Your 12-Word Recovery Phrase", "请立即备份你的 12 词恢复助记词")} — ${esc(nodeName)}</h3>
-          <p class="card-sub">${bi("This 12-word phrase deterministically derives your Ed25519 signing key, NIST ML-KEM-768 PQC key, and SHA-384 NodeID. Store it offline.", "这组 12 词助记词可唯一确定性地派生出该节点的 Ed25519 签名密钥、ML-KEM-768 后量子密钥与 SHA-384 身份指纹，请离线妥善保管。")}</p>
+      <div id="modal-root-once">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">🛡️ ${bi("One-Time Offline Root Mnemonic", "一次性离线根助记词")} — ${esc(label)}</h3>
+            <p class="card-sub">${bi("Generated in an ephemeral ceremony and wiped immediately from server memory.", "已在一次性离线仪式中生成并从服务端内存立即清零。")}</p>
+          </div>
+          <button class="btn btn-xs btn-ghost" data-close-modal type="button">✕</button>
         </div>
-        <button class="btn btn-xs btn-ghost" data-close-modal type="button">✕</button>
-      </div>
-      ${nodeID ? `<div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:8px">NodeID: ${esc(nodeID)}</div>` : ""}
-      <div class="mnemonic-grid">
-        ${words.map((w, idx) => `<div class="mnemonic-tile"><span class="mnemonic-idx">${idx + 1}.</span><span class="mnemonic-word">${esc(w)}</span></div>`).join("")}
-      </div>
-      <div class="callout callout-amber" style="margin:10px 0">
-        <div class="callout-title">${bi("Self-Custody Notice", "自托管提醒")}</div>
-        <div style="font-size:12px">${bi("You can also re-open this phrase, export an AES-256-GCM encrypted keystore, or rotate keys anytime in Security Center → Key & Mnemonic Vault.", "后续你也可随时在「安全中心 → 我的密钥与助记词保险箱」查看、导出加密密钥库或执行密钥轮换。")}</div>
-      </div>
-      <div class="form-actions" style="justify-content:flex-end">
-        <button class="btn btn-sm btn-ghost" id="btn-copy-new-mnemonic" type="button">${bi("Copy 12 Words", "复制 12 词助记词")}</button>
-        <button class="btn btn-sm btn-primary" data-close-modal type="button">${bi("I Have Backed It Up", "我已妥善备份")}</button>
+        <div class="callout callout-coral" style="margin-bottom:10px">
+          <div class="callout-title">⚠ ${bi("Server Retains ZERO Secrets", "服务器不保存助记词，关闭后永不可再查")}</div>
+          <div style="font-size:12px">${bi("The server holds only your public root anchor. Write these 12 words down offline or download the encrypted backup before closing.", "服务端仅保留公开根锚点（RootNodeID 与公钥）。关闭本弹窗后，这 12 个词永远无法再次找回。")}</div>
+        </div>
+        ${rootID ? `<div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:8px">RootNodeID: ${esc(rootID)}</div>` : ""}
+        <div class="mnemonic-grid">
+          ${words.map((w, idx) => `<div class="mnemonic-tile"><span class="mnemonic-idx">${idx + 1}.</span><span class="mnemonic-word">${esc(w)}</span></div>`).join("")}
+        </div>
+        <div class="form-actions" style="justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-ghost" id="btn-copy-root-once" type="button">${bi("Copy 12 Words", "复制 12 词助记词")}</button>
+          ${encBackup ? `<button class="btn btn-sm btn-jade" id="btn-dl-root-backup" type="button">${bi("Download Encrypted Backup (.attn-root-keystore.json)", "下载离线加密备份 (.attn-root-keystore.json)")}</button>` : ""}
+          <button class="btn btn-sm btn-cobalt" id="btn-fill-ceremony" type="button">${bi("Fill Ceremony Desk to Test", "填入离线签发台测试")}</button>
+          <button class="btn btn-sm btn-primary" data-close-modal type="button">${bi("I Saved It Offline — Close", "我已离线保存，关闭弹窗")}</button>
+        </div>
       </div>
     `, (card) => {
       card.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeModal));
-      const copyBtn = $("#btn-copy-new-mnemonic", card);
+      const copyBtn = $("#btn-copy-root-once", card);
       if (copyBtn) {
         copyBtn.addEventListener("click", () => {
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(phrase).then(() => toast(bi("12-word recovery phrase copied", "已复制 12 词恢复助记词"), "ok"));
+            navigator.clipboard.writeText(phrase).then(() => toast(bi("12-word offline root mnemonic copied", "已复制 12 词离线根助记词"), "ok"));
           } else {
             toast(phrase, "ok");
           }
+        });
+      }
+      const dlBtn = $("#btn-dl-root-backup", card);
+      if (dlBtn && encBackup) {
+        dlBtn.addEventListener("click", () => {
+          const jsonStr = JSON.stringify(encBackup, null, 2);
+          const blob = new Blob([jsonStr], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${label.replace(/[^a-zA-Z0-9_-]+/g, "-") || "root"}.attn-root-keystore.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          toast(bi("Downloaded encrypted offline root keystore", "已下载 AES-256-GCM 离线加密根密钥库"), "ok");
+        });
+      }
+      const fillBtn = $("#btn-fill-ceremony", card);
+      if (fillBtn) {
+        fillBtn.addEventListener("click", () => {
+          state.ceremonyMnemonicDraft = phrase;
+          closeModal();
+          switchView("security");
+          setTimeout(() => {
+            const desk = $("#custody-ceremony-desk");
+            if (desk) desk.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 50);
+          toast(bi("Filled offline ceremony desk (client-side memory only)", "已临时填入下方离线签发台（仅前端内存，刷新即清空）"), "ok");
         });
       }
     });
@@ -681,7 +703,7 @@
       { label: bi("Go to Nodes & Trust", "前往：节点与信任（算力授权、根项目与信誉包）"), cat: "View", run: () => switchView("nodes") },
       { label: bi("Go to Sessions & Disputes", "前往：会话与异议（人机归属、核查与质询）"), cat: "View", run: () => switchView("sessions") },
       { label: bi("Go to Security Center", "前往：安全中心（后量子加密、隐私披露、熔断与8项安全演练）"), cat: "View", run: () => switchView("security") },
-      { label: bi("Open Key & Mnemonic Vault", "打开：我的密钥与助记词保险箱（查看/恢复/加密导出/轮换）"), cat: "Security", run: () => { switchView("security"); setTimeout(() => { const el = $("#vault-section"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 40); } },
+      { label: bi("Open Cold-Root Custody & Delegation", "打开：冷热分离 · 根授权谱系与离线签发台"), cat: "Security", run: () => { switchView("security"); setTimeout(() => { const el = $("#custody-section"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 40); } },
       { label: bi("Launch New Node…", "发起新节点…"), cat: "Action", run: () => openSpawnNodeModal() },
       { label: bi("New Topic with Budget…", "新建主题并设置预算…"), cat: "Action", run: () => openAddTopicModal() },
       { label: bi("Run All 8 Security & Resilience Drills", "一键运行全部 8 项安全与对抗演练"), cat: "Security", run: () => { switchView("security"); window.WBViews && window.WBViews.runAllDrills && window.WBViews.runAllDrills(); } },
@@ -878,15 +900,14 @@
     state.lastShutdown = null;
     state.auditReport = null;
     state.lastDecryptResult = null;
-    state.vaultKeys = null;
-    state.vaultError = null;
-    state.mnemonicRevealed = false;
-    state.lastRecoverResult = null;
-    state.lastKeystoreExport = null;
-    state.lastKeystoreImport = null;
+    state.custodyTree = null;
+    state.custodyVerifyResults = {};
+    state.ceremonyMnemonicDraft = "";
+    state.lastDelegateResult = null;
+    state.lastRevokeResult = null;
     getActiveNode();
     renderChrome();
-    await Promise.all([loadSecurityOverview(true), loadVaultKeys(true)]);
+    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true)]);
     renderActiveView();
     toast(t("meshResetOk"), "ok");
   }
@@ -920,7 +941,7 @@
       openVaultBtn.addEventListener("click", () => {
         switchView("security");
         setTimeout(() => {
-          const el = $("#vault-section");
+          const el = $("#custody-section");
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 40);
       });
@@ -990,15 +1011,15 @@
     getNodes, isOwnedNode, getActiveNode, nodeDisplayName, nodeColor, nodeNameByID,
     getNodeDrafts, getNodeGrants, getNodeTopics, getNodeTopicBudgets, getNodeDigest,
     getNodeClusters, getNodeEdges, getAllSessions, getAllChallenges, getAllRootProjects,
-    switchView, selectActiveNode, refreshMesh, loadSecurityOverview, loadVaultKeys,
+    switchView, selectActiveNode, refreshMesh, loadSecurityOverview, loadCustodyTree,
     renderChrome, renderActiveView, renderSVGTrustGraph,
-    openModal, closeModal, openSpawnNodeModal, openAddTopicModal, openMnemonicBackupModal,
+    openModal, closeModal, openSpawnNodeModal, openAddTopicModal, openRootOnceModal,
   };
 
   document.addEventListener("DOMContentLoaded", async () => {
     initChrome();
     await refreshMesh(true);
-    await Promise.all([loadSecurityOverview(true), loadVaultKeys(true), loadHypotheses()]);
+    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true), loadHypotheses()]);
     renderChrome();
     renderActiveView();
   });

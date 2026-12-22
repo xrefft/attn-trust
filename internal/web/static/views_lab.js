@@ -418,358 +418,358 @@
     toast(bi(`Drill "${id}": ${data.passed ? "PASSED" : "FAILED"}`, `安全演练「${id}」：${data.passed ? "通过" : "未通过"}`), data.passed ? "ok" : "err");
   }
 
-  function renderVaultSection(active, activeName) {
-    const { state, bi, esc, shortID, isOwnedNode, getNodes, nodeDisplayName } = W();
-    const owned = isOwnedNode(active);
+  function scopeLabel(scope, bi) {
+    const map = {
+      manage_topics: bi("Manage Topics", "管理主题"),
+      manage_budgets: bi("Manage Budgets", "管理预算"),
+      send_messages: bi("Send Messages", "收发消息"),
+      publish_sessions: bi("Publish Sessions", "发布会话"),
+      grant_limited_attention: bi("Limited Attention Grants", "有限算力授权"),
+      submit_challenges: bi("Submit Challenges", "提交异议"),
+      modify_root_identity: bi("No Root Identity Changes", "禁止修改根身份"),
+      issue_unbounded_delegation: bi("No Unbounded Sub-Delegation", "禁止无限转授权"),
+      override_hard_quota_cap: bi("No Hard Quota Bypass", "禁止突破硬配额"),
+    };
+    return map[scope] || scope;
+  }
 
-    if (!owned) {
-      const myFirst = getNodes().find(isOwnedNode);
-      return `
-        <div id="vault-section" class="card vault-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">🔑 ${bi("Key & Mnemonic Vault", "我的密钥与助记词保险箱")} · ${esc(activeName)}</h2>
-              <p class="card-sub">${bi("External peer node — public identity only.", "外部对端节点 — 仅公开身份与公钥。")}</p>
-            </div>
-            <span class="pill pill-cobalt">${bi("External Peer", "外部对端")}</span>
-          </div>
-          <div class="callout callout-cobalt">
-            <div class="callout-title">${bi("Cryptographic Sovereignty Boundary", "密码学主权边界")}</div>
-            <div style="font-size:12.5px;margin-top:3px">
-              ${bi(
-                "This is an external peer node — you only hold its public identity and public keys, and have zero access to its private keys or 12-word recovery mnemonic.",
-                "这是外部对端节点——你仅持有其公开身份与公钥，无权查看其私钥或助记词。"
-              )}
-            </div>
-            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:6px">
-              SHA-384 NodeID: ${esc(active.node_id)}
-            </div>
-            ${myFirst ? `<div class="form-actions" style="margin-top:8px"><button class="btn btn-xs btn-primary" data-vault-switch-owned="${esc(myFirst.node_id)}" type="button">${bi(`Switch to My Node (${nodeDisplayName(myFirst)})`, `切换回我发起的节点 (${nodeDisplayName(myFirst)})`)}</button></div>` : ""}
-          </div>
-        </div>
-      `;
+  function fmtDateShort(iso) {
+    if (!iso) return "—";
+    try {
+      return new Date(iso).toISOString().slice(0, 10);
+    } catch {
+      return String(iso).slice(0, 10);
     }
+  }
 
-    const vk = state.vaultKeys;
-    const words = vk && vk.mnemonic ? String(vk.mnemonic).trim().split(/\s+/).filter(Boolean) : [];
-    const rotations = (vk && Array.isArray(vk.rotations)) ? vk.rotations : [];
-    const revocations = (vk && Array.isArray(vk.revocations)) ? vk.revocations : [];
-    const revealed = Boolean(state.mnemonicRevealed);
+  function renderCustodySection() {
+    const { state, bi, esc, shortID } = W();
+    const tree = state.custodyTree || {
+      hot_nodes_holding_mnemonic: 0,
+      roots: [],
+      available_scopes: [
+        "manage_topics",
+        "manage_budgets",
+        "send_messages",
+        "publish_sessions",
+        "grant_limited_attention",
+        "submit_challenges",
+      ],
+      forbidden_scopes: [
+        "modify_root_identity",
+        "issue_unbounded_delegation",
+        "override_hard_quota_cap",
+      ],
+    };
+
+    const roots = Array.isArray(tree.roots) ? tree.roots : [];
+    const availScopes = Array.isArray(tree.available_scopes) ? tree.available_scopes : [];
+    const forbiddenScopes = Array.isArray(tree.forbidden_scopes) ? tree.forbidden_scopes : [];
+    const hotCount = Number(tree.hot_nodes_holding_mnemonic || 0);
+
+    const activeDelegations = [];
+    roots.forEach((r) => {
+      (r.delegations || []).forEach((de) => {
+        if (de.status === "active" && de.delegation && de.delegation.id) {
+          activeDelegations.push({
+            id: de.delegation.id,
+            label: `${de.node_name || de.delegation.device_label} (${shortID(de.delegation.id, 10, 4)}) · ${r.label || shortID(r.root_node_id, 10, 4)}`,
+          });
+        }
+      });
+    });
+
+    const draftVal = state.ceremonyMnemonicDraft || "";
 
     return `
-      <div id="vault-section" class="card vault-card">
+      <div id="custody-section" class="card vault-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔑 ${bi("My Key & Mnemonic Vault", "我的密钥与助记词保险箱")} · ${esc(activeName)}</h2>
-            <p class="card-sub">${bi("Self-custodied 12-word deterministic recovery phrase (Ed25519 + NIST ML-KEM-768), offline AES-256-GCM keystore backup, and key rotation/revocation.", "自托管 12 词确定性恢复助记词（同步派生 Ed25519 与 ML-KEM-768 密钥）、AES-256-GCM 离线加密密钥库导出导入，以及签名密钥轮换与吊销。")}</p>
+            <h2 class="card-title">🛡️ ${bi("Cold-Root Custody & Delegation Tree", "冷热分离 · 身份与根授权谱系")}</h2>
+            <p class="card-sub">${bi("True sovereign asset custody: offline Cold Root never touches online hot nodes; operational nodes run on revocable, scoped Delegation Sessions.", "真正的个人数字资产托管：离线根助记词永不驻留在线热节点，日常由有权限边界与有效期的「根授权会话」驱动，失控随时一键吊销接续。")}</p>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <span class="pill pill-amber">${bi("Self-Custody", "我发起 · 自托管")}</span>
-            <button class="btn btn-xs btn-ghost" id="btn-vault-toggle-mnemonic" type="button">${revealed ? bi("Hide Mnemonic", "隐藏助记词") : bi("Unlock & Show Mnemonic", "解锁显示助记词")}</button>
-            <button class="btn btn-xs btn-primary" id="btn-vault-copy-mnemonic" type="button" ${words.length ? "" : "disabled"}>${bi("Copy 12 Words", "复制助记词")}</button>
+            <span class="pill ${hotCount === 0 ? "pill-jade" : "pill-coral"}">${bi(`Hot Nodes Holding Mnemonic: ${hotCount} (Zero-Residency)`, `在线热节点助记词留存: ${hotCount}（零驻留）`)}</span>
           </div>
         </div>
 
-        ${state.vaultError ? `<div class="callout callout-coral"><div class="callout-title">${bi("Vault Unavailable", "保险箱加载提示")}</div><div style="font-size:12px">${esc(state.vaultError)}</div></div>` : ""}
-
-        <div class="mnemonic-grid ${revealed ? "" : "masked"}">
-          ${(words.length ? words : Array(12).fill("••••")).map((w, idx) => `
-            <div class="mnemonic-tile">
-              <span class="mnemonic-idx">${idx + 1}.</span>
-              <span class="mnemonic-word">${revealed ? esc(w) : "••••"}</span>
-            </div>
-          `).join("")}
+        <!-- Cold / Hot Architecture Principle Banner -->
+        <div class="custody-flow">
+          <span class="custody-step">❄️ ${bi("Offline Cold Root (Never on Hot Nodes)", "离线根身份（永不驻留热节点）")}</span>
+          <span class="custody-arrow">→</span>
+          <span class="custody-step">📜 ${bi("Delegation Session (Scoped & TTL-Bound)", "根授权会话 Delegation Session（有权限边界 & TTL）")}</span>
+          <span class="custody-arrow">→</span>
+          <span class="custody-step">⚡ ${bi("Hot Operational Node (Revocable Anytime)", "常驻热管理节点（可随时吊销接续）")}</span>
         </div>
 
-        <div class="shield-metrics" style="margin-top:8px">
-          <div><span style="color:var(--muted)">Ed25519 Key:</span> <span class="mono" title="${esc(vk && vk.ed25519_public_hex || "")}">${esc(shortID(vk && vk.ed25519_key_id, 14, 4))}</span></div>
-          <div><span style="color:var(--muted)">Ed25519 Pub:</span> <span class="mono" title="${esc(vk && vk.ed25519_public_hex || "")}">${esc(shortID(vk && vk.ed25519_public_hex, 12, 6))}</span></div>
-          <div><span style="color:var(--muted)">ML-KEM-768:</span> <span class="mono" title="${esc(vk && vk.mlkem_public_fingerprint || "")}">${esc(shortID(vk && vk.mlkem_key_id, 14, 4))}</span></div>
-          <div><span style="color:var(--muted)">SHA-384 ID:</span> <span class="mono">${esc(shortID((vk && vk.node_id) || active.node_id, 14, 6))}</span></div>
-          <div><span style="color:var(--muted)">${bi("Rotations / Revocations", "轮换 / 吊销")}:</span> <strong class="mono">${rotations.length} / ${revocations.length}</strong></div>
+        <!-- Identity & Delegation Tree -->
+        <div class="stack">
+          ${roots.length ? roots.map((r) => {
+            const dels = Array.isArray(r.delegations) ? r.delegations : [];
+            return `
+              <div class="root-anchor-card">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+                  <div>
+                    <strong>❄️ ${esc(r.label || bi("Cold Root Anchor", "离线根身份锚点"))}</strong>
+                    <div class="mono" style="font-size:11px;color:var(--muted)">RootNodeID: ${esc(shortID(r.root_node_id, 16, 6))} · Pub: ${esc(shortID(r.root_public_key, 12, 6))}</div>
+                  </div>
+                  <span class="pill pill-amber">${dels.length} ${bi("delegation(s)", "条根授权")}</span>
+                </div>
+                ${dels.length ? dels.map((de) => {
+                  const del = de.delegation || {};
+                  const st = de.status || "active";
+                  const stCls = st === "revoked" ? "pill-coral" : st === "expired" ? "pill-amber" : "pill-jade";
+                  const stTxt = st === "revoked" ? bi("Revoked", "已吊销") : st === "expired" ? bi("Expired", "已过期") : bi("Active", "生效中");
+                  const vRes = state.custodyVerifyResults[del.id];
+                  const rowForbidden = (del.forbidden_scopes && del.forbidden_scopes.length) ? del.forbidden_scopes : forbiddenScopes;
+                  return `
+                    <div class="delegation-row ${esc(st)}">
+                      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                          <strong>⚡ ${esc(de.node_name || del.device_label || shortID(del.operational_node_id, 10, 4))}</strong>
+                          <span class="pill ${stCls}">${stTxt}</span>
+                          <span class="pill pill-cobalt">${esc(del.device_label || "operational")}</span>
+                          <span class="pill pill-jade">${bi("Hot Mnemonic: None", "热节点零助记词")}</span>
+                        </div>
+                        <button class="btn btn-xs btn-cobalt" data-verify-chain="${esc(del.id)}" type="button">${bi("Stranger 3-Check Chain Proof", "陌生人三项验链")}</button>
+                      </div>
+                      <div class="mono" style="font-size:11px;color:var(--muted)">
+                        Delegation: ${esc(shortID(del.id, 14, 4))} · OpKey: ${esc(shortID(del.operational_key_id, 12, 4))} · TTL: ${esc(fmtDateShort(del.issued_at))} → ${esc(fmtDateShort(del.expires_at))}
+                      </div>
+                      <div class="scope-pills">
+                        ${(del.allowed_scopes || []).map((sc) => `<span class="pill pill-jade">${esc(scopeLabel(sc, bi))}</span>`).join("")}
+                      </div>
+                      <div class="scope-pills">
+                        ${rowForbidden.map((sc) => `<span class="pill pill-coral">✕ ${esc(scopeLabel(sc, bi))}</span>`).join("")}
+                      </div>
+                      ${de.revocation ? `
+                        <div style="font-size:11.5px;color:var(--coral)">
+                          ⚠ ${bi("Revoked", "已吊销")} (${esc(fmtDateShort(de.revocation.effective_at))}): ${esc(de.revocation.reason || "")} — ${bi("Pre-revocation history preserved!", "吊销前历史贡献完整保留")}
+                        </div>
+                      ` : ""}
+                      ${vRes ? `
+                        <div class="verify-checks-list">
+                          <div style="font-weight:600;color:var(--ink)">${bi("Stranger Cryptographic Chain Verification", "陌生人三项链式密码学验签结果")} (${esc(vRes.status || st)}):</div>
+                          ${(vRes.checks || []).map((ck) => `
+                            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+                              <span>${ck.passed ? "✓" : "✕"} <strong>${esc(ck.name)}</strong> — <span style="color:var(--muted)">${esc((ck.result && ck.result.reason) || ck.expected || "")}</span></span>
+                              <span class="pill ${ck.passed ? "pill-jade" : "pill-coral"}">${ck.passed ? bi("PASS", "通过") : bi("FAIL", "失败")}</span>
+                            </div>
+                          `).join("")}
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }).join("") : `<div style="font-size:12px;color:var(--muted)">${bi("No hot operational nodes delegated under this root yet.", "该根身份下尚未签发常驻热节点授权。")}</div>`}
+              </div>
+            `;
+          }).join("") : `<div class="empty-state">${bi("Loading Cold-Root delegation tree…", "正在加载冷热分离根授权谱系…")}</div>`}
         </div>
 
-        <div class="vault-subgrid">
-          <!-- 1. Mnemonic Recovery & Deterministic Verification -->
+        <!-- 3-Column Offline Root Ceremony Desk -->
+        <div id="custody-ceremony-desk" class="vault-subgrid">
+          <!-- Col 1: Generate Offline Root -->
           <div class="vault-box">
-            <strong style="font-size:12.5px">${bi("1. Recover / Verify via 12-Word Mnemonic", "1. 助记词验证与身份恢复")}</strong>
-            <form id="form-vault-recover">
+            <strong style="font-size:12.5px">1. ${bi("Create Offline Root Identity", "创建离线根身份")}</strong>
+            <p style="font-size:11.5px;color:var(--muted);margin:0">${bi("Generates a 12-word mnemonic once, registers only the public root anchor, and wipes the signer immediately.", "一次性生成 12 词离线根助记词，服务端仅注册公开根锚点并立即清零内存。")}</p>
+            <form id="form-custody-gen-root">
               <div class="field">
-                <label>${bi("12-Word Recovery Phrase", "12 词助记词")}</label>
-                <textarea name="mnemonic" rows="2" placeholder="${bi("Paste 12 words separated by spaces…", "输入或粘贴 12 词助记词（空格分隔）…")}" required></textarea>
+                <label>${bi("Root Identity Label", "根身份名称")}</label>
+                <input type="text" name="label" placeholder="${bi("e.g., My Sovereign Root 2026", "例如：我的个人主权根身份")}" required>
+              </div>
+              <div class="field">
+                <label>${bi("Optional Offline Backup Passphrase", "可选：离线加密备份口令")}</label>
+                <input type="password" name="backup_passphrase" placeholder="${bi("If set, generates AES-256-GCM .json", "填写后可同步下载 AES-256-GCM 离线备份")}">
+              </div>
+              <button class="btn btn-xs btn-primary" type="submit">${bi("Generate Offline Root (Once)", "一次性生成离线根身份")}</button>
+            </form>
+          </div>
+
+          <!-- Col 2: Offline Sign Delegation Session -->
+          <div class="vault-box">
+            <strong style="font-size:12.5px">2. ${bi("Sign Delegation Session Offline", "离线签发「根授权会话」")}</strong>
+            <form id="form-custody-delegate">
+              <div class="field">
+                <label>${bi("12-Word Offline Root Mnemonic", "12 词离线根助记词")}</label>
+                <textarea name="mnemonic" rows="2" placeholder="${bi("Paste your 12-word root mnemonic…", "粘贴 12 词离线根助记词（签完即清零）…")}" required>${esc(draftVal)}</textarea>
               </div>
               <div class="form-grid">
+                <div class="field">
+                  <label>${bi("Target Hot Node Name", "目标常驻热节点名")}</label>
+                  <input type="text" name="target_node_name" value="my-steward" required>
+                </div>
+                <div class="field">
+                  <label>${bi("Device Label", "设备/执行器标签")}</label>
+                  <input type="text" name="device_label" value="workstation-hot-1" required>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label>${bi("TTL (Days)", "授权有效期")}</label>
+                  <select name="ttl_days">
+                    <option value="30">30 ${bi("days", "天")}</option>
+                    <option value="90" selected>90 ${bi("days", "天")}</option>
+                    <option value="180">180 ${bi("days", "天")}</option>
+                  </select>
+                </div>
                 <div class="field">
                   <label>${bi("Optional Passphrase", "可选附加口令")}</label>
-                  <input type="password" name="passphrase" placeholder="${bi("Leave blank if none", "默认留空")}">
-                </div>
-                <div class="field">
-                  <label>${bi("Node Name (if spawning)", "恢复节点名（可选）")}</label>
-                  <input type="text" name="name" placeholder="例如：recovered-1">
+                  <input type="password" name="passphrase" placeholder="${bi("Blank if none", "默认留空")}">
                 </div>
               </div>
-              <label class="check-pill" style="margin-bottom:8px">
-                <input type="checkbox" name="spawn">
-                <span>${bi("Spawn recovered node into network if absent", "若网络中不存在则直接恢复接入")}</span>
+              <label class="check-pill" style="margin-bottom:6px">
+                <input type="checkbox" name="spawn_if_missing" checked>
+                <span>${bi("Auto-spawn hot node if missing", "节点不存在时自动新建热节点")}</span>
               </label>
-              <button class="btn btn-xs btn-cobalt" type="submit">${bi("Derive & Verify Identity", "立即派生并验证身份")}</button>
+              <div class="checkbox-pills" style="margin-bottom:8px">
+                ${availScopes.map((sc) => `
+                  <label class="check-pill">
+                    <input type="checkbox" name="scopes" value="${esc(sc)}" checked>
+                    <span>${esc(scopeLabel(sc, bi))}</span>
+                  </label>
+                `).join("")}
+              </div>
+              <button class="btn btn-xs btn-cobalt" type="submit">${bi("Sign Delegation (Wipe After)", "离线签发根授权会话（签完即清零）")}</button>
             </form>
-            ${state.lastRecoverResult ? `
-              <div class="callout ${state.lastRecoverResult.valid ? "callout-jade" : "callout-coral"}" style="margin-top:6px">
-                <div class="callout-title">${state.lastRecoverResult.matched_existing_node ? bi(`Matched Existing Node: ${state.lastRecoverResult.matched_existing_node}`, `完全匹配已有节点：${state.lastRecoverResult.matched_existing_node}`) : (state.lastRecoverResult.spawned ? bi("Recovered & Spawned!", "已恢复并接入网络") : bi("Deterministic KeyRing Verified", "确定性派生验证通过"))}</div>
-                <div class="mono" style="font-size:11px">NodeID: ${esc(shortID(state.lastRecoverResult.node_id, 14, 6))}</div>
+            ${state.lastDelegateResult ? `
+              <div class="callout callout-jade" style="margin-top:6px">
+                <div class="mono" style="font-size:11px">${bi("Signed for", "已签发给")} ${esc(state.lastDelegateResult.node_name)} · Root Wiped: ${state.lastDelegateResult.root_signer_wiped ? "YES" : "NO"}</div>
               </div>
             ` : ""}
           </div>
 
-          <!-- 2. Offline Encrypted Keystore Export / Import -->
+          <!-- Col 3: Emergency Revocation -->
           <div class="vault-box">
-            <strong style="font-size:12.5px">${bi("2. Encrypted Keystore Backup (AES-256-GCM)", "2. 离线加密密钥库导出 / 导入")}</strong>
-            <form id="form-vault-export">
+            <strong style="font-size:12.5px">3. ${bi("Emergency Revoke Compromised Hot Node", "紧急吊销失控热节点")}</strong>
+            <form id="form-custody-revoke">
               <div class="field">
-                <label>${bi("Export Protection Passphrase", "导出加密口令")}</label>
-                <div style="display:flex;gap:6px">
-                  <input type="password" name="passphrase" placeholder="${bi("Strong passphrase…", "输入保护口令…")}" required>
-                  <button class="btn btn-xs btn-primary" type="submit">${bi("Export .json", "加密导出")}</button>
-                </div>
+                <label>${bi("Matching 12-Word Root Mnemonic", "对应的 12 词离线根助记词")}</label>
+                <textarea name="mnemonic" rows="2" placeholder="${bi("Paste the root mnemonic that signed this delegation…", "粘贴签发该授权的 12 词离线根助记词…")}" required>${esc(draftVal)}</textarea>
               </div>
-            </form>
-            <form id="form-vault-import" style="border-top:1px solid var(--hairline);padding-top:8px">
               <div class="field">
-                <label>${bi("Import Keystore File or JSON", "导入加密密钥库（上传或粘贴 JSON）")}</label>
-                <input type="file" id="vault-keystore-file" accept=".json,application/json" style="font-size:11px;margin-bottom:4px">
-                <textarea name="keystore_json" id="vault-keystore-text" rows="2" placeholder="{ &quot;version&quot;: ..., &quot;ciphertext&quot;: ... }" required></textarea>
+                <label>${bi("Active Delegation to Revoke", "选择要吊销的根授权会话")}</label>
+                <select name="delegation_id" required>
+                  ${activeDelegations.length ? activeDelegations.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join("") : `<option value="">${bi("No active delegations", "暂无生效授权")}</option>`}
+                </select>
               </div>
-              <div class="form-grid">
-                <div class="field">
-                  <label>${bi("Passphrase", "解密口令")}</label>
-                  <input type="password" name="passphrase" placeholder="${bi("Passphrase…", "输入解密口令…")}" required>
-                </div>
-                <div class="field">
-                  <label>${bi("Node Name (opt.)", "恢复节点名")}</label>
-                  <input type="text" name="name" placeholder="可选">
-                </div>
+              <div class="field">
+                <label>${bi("Revocation Reason", "吊销原因")}</label>
+                <input type="text" name="reason" value="${bi("Device lost / suspected harness overreach", "设备丢失 / 怀疑 Harness 越权")}" required>
               </div>
-              <button class="btn btn-xs btn-jade" type="submit">${bi("Decrypt & Import", "解密验签并导入")}</button>
+              <div class="field">
+                <label>${bi("Optional Passphrase", "可选附加口令")}</label>
+                <input type="password" name="passphrase" placeholder="${bi("Blank if none", "默认留空")}">
+              </div>
+              <button class="btn btn-xs btn-danger" type="submit" ${activeDelegations.length ? "" : "disabled"}>${bi("Sign Revocation Session Offline", "离线签发吊销会话")}</button>
             </form>
-            ${state.lastKeystoreImport ? `
-              <div class="callout ${state.lastKeystoreImport.ok ? "callout-jade" : "callout-coral"}" style="margin-top:6px">
-                <div class="mono" style="font-size:11px">${esc(state.lastKeystoreImport.detail)}</div>
+            ${state.lastRevokeResult ? `
+              <div class="callout callout-coral" style="margin-top:6px">
+                <div class="mono" style="font-size:11px">${bi("Revoked! Pre-revocation history preserved.", "已吊销！吊销前历史商誉已保留，根签名器已清零。")}</div>
               </div>
             ` : ""}
-          </div>
-
-          <!-- 3. Key Rotation & Old Key Revocation -->
-          <div class="vault-box">
-            <strong style="font-size:12.5px">${bi("3. Key Rotation & Revocation", "3. 签名密钥轮换与吊销")}</strong>
-            <form id="form-vault-rotate">
-              <div class="field">
-                <label>${bi("Rotate Signing Key (Preserves Chain)", "轮换 Ed25519 签名密钥（保留连续性链）")}</label>
-                <div style="display:flex;gap:6px">
-                  <input type="text" name="reason" value="${bi("scheduled key rotation", "定期安全轮换")}" required>
-                  <button class="btn btn-xs btn-cobalt" type="submit">${bi("Rotate", "立即轮换")}</button>
-                </div>
-              </div>
-            </form>
-            <form id="form-vault-revoke" style="border-top:1px solid var(--hairline);padding-top:8px">
-              <div class="field">
-                <label>${bi("Revoke Compromised / Old Key ID", "吊销旧密钥 ID")}</label>
-                <input type="text" name="key_id" value="${esc(rotations.length ? (rotations[rotations.length - 1].old_key_id || "") : "")}" placeholder="${bi("Paste old key_id…", "输入要吊销的旧 key_id…")}" required>
-              </div>
-              <div class="field">
-                <div style="display:flex;gap:6px">
-                  <input type="text" name="reason" value="${bi("retired old key", "旧密钥退役吊销")}" required>
-                  <button class="btn btn-xs btn-danger" type="submit">${bi("Revoke", "吊销")}</button>
-                </div>
-              </div>
-            </form>
-            ${(rotations.length || revocations.length) ? `
-              <div class="mono" style="font-size:11px;color:var(--muted)">
-                ${rotations.length ? `<div>${bi("Latest Rotation", "最近轮换")}: ${esc(shortID(rotations[rotations.length - 1].old_key_id, 10, 4))} → ${esc(shortID(rotations[rotations.length - 1].new_key_id, 10, 4))}</div>` : ""}
-                ${revocations.length ? `<div style="color:var(--coral)">${bi("Latest Revoked", "最近吊销")}: ${esc(shortID(revocations[revocations.length - 1].key_id || revocations[revocations.length - 1].revoked_key_id, 12, 4))}</div>` : ""}
-              </div>
-            ` : `<div style="font-size:11.5px;color:var(--muted)">${bi("No rotations or revocations yet.", "尚无轮换或吊销记录。")}</div>`}
           </div>
         </div>
       </div>
     `;
   }
 
-  function bindVaultHandlers(host, activeName) {
-    const { state, api, toast, bi, refreshMesh, loadVaultKeys, selectActiveNode } = W();
+  function bindCustodyHandlers(host) {
+    const { state, api, toast, bi, refreshMesh, loadCustodyTree, openRootOnceModal } = W();
 
-    host.querySelectorAll("[data-vault-switch-owned]").forEach((btn) => {
-      btn.addEventListener("click", () => selectActiveNode(btn.dataset.vaultSwitchOwned));
+    host.querySelectorAll("[data-verify-chain]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const delegation_id = btn.dataset.verifyChain;
+        const { ok, data } = await api("/api/custody/verify-chain", {
+          method: "POST",
+          body: JSON.stringify({ delegation_id }),
+        });
+        if (!ok) {
+          toast(data.error || bi("Chain verification failed", "三项验链失败"), "err");
+          return;
+        }
+        state.custodyVerifyResults[delegation_id] = data;
+        renderSecurity();
+        const allOk = (data.checks || []).every((c) => c.passed);
+        toast(allOk ? bi("All 3 stranger chain checks PASSED", "陌生人三项密码学验链全部通过") : bi("Chain check completed with notices", "验链已完成，请查看详情"), allOk ? "ok" : "warn");
+      });
     });
 
-    const toggleBtn = host.querySelector("#btn-vault-toggle-mnemonic");
-    if (toggleBtn) {
-      toggleBtn.addEventListener("click", () => {
-        state.mnemonicRevealed = !state.mnemonicRevealed;
-        renderSecurity();
-      });
-    }
-
-    const copyBtn = host.querySelector("#btn-vault-copy-mnemonic");
-    if (copyBtn) {
-      copyBtn.addEventListener("click", () => {
-        const phrase = state.vaultKeys && state.vaultKeys.mnemonic;
-        if (!phrase) return;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(phrase).then(() => toast(bi("12-word recovery phrase copied", "已复制 12 词恢复助记词"), "ok"));
-        } else {
-          toast(phrase, "ok");
-        }
-      });
-    }
-
-    const recForm = host.querySelector("#form-vault-recover");
-    if (recForm) {
-      recForm.addEventListener("submit", async (e) => {
+    const genForm = host.querySelector("#form-custody-gen-root");
+    if (genForm) {
+      genForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const fd = new FormData(recForm);
-        const { ok, data } = await api("/api/vault/recover", {
+        const fd = new FormData(genForm);
+        const { ok, data } = await api("/api/custody/root/generate", {
+          method: "POST",
+          body: JSON.stringify({
+            label: String(fd.get("label") || "").trim(),
+            backup_passphrase: String(fd.get("backup_passphrase") || ""),
+          }),
+        });
+        if (!ok) {
+          toast(data.error || bi("Failed to generate offline root", "生成离线根身份失败"), "err");
+          return;
+        }
+        await loadCustodyTree(true);
+        renderSecurity();
+        openRootOnceModal(data);
+      });
+    }
+
+    const delForm = host.querySelector("#form-custody-delegate");
+    if (delForm) {
+      delForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(delForm);
+        const scopes = Array.from(delForm.querySelectorAll("input[name=scopes]:checked")).map((el) => el.value);
+        const { ok, data } = await api("/api/custody/ceremony/delegate", {
           method: "POST",
           body: JSON.stringify({
             mnemonic: String(fd.get("mnemonic") || "").trim(),
             passphrase: String(fd.get("passphrase") || ""),
-            name: String(fd.get("name") || "").trim(),
-            spawn: recForm.querySelector("[name=spawn]").checked,
+            target_node_name: String(fd.get("target_node_name") || "").trim(),
+            device_label: String(fd.get("device_label") || "").trim(),
+            scopes,
+            ttl_days: Number(fd.get("ttl_days") || 90),
+            spawn_if_missing: delForm.querySelector("[name=spawn_if_missing]").checked,
           }),
         });
         if (!ok) {
-          state.lastRecoverResult = { valid: false, node_id: data.error || "Invalid mnemonic" };
-          toast(data.error || bi("Recovery failed", "助记词验证失败"), "err");
-          renderSecurity();
+          toast(data.error || bi("Delegation ceremony failed", "离线签发根授权失败"), "err");
           return;
         }
-        state.lastRecoverResult = data;
-        if (data.spawned) {
-          await refreshMesh(true);
-        } else {
-          renderSecurity();
-        }
-        toast(data.matched_existing_node ? bi(`Verified! Exact match for "${data.matched_existing_node}"`, `验证成功！完全匹配已有节点「${data.matched_existing_node}」`) : bi("Deterministic identity derived from mnemonic", "已从助记词确定性派生身份"), "ok");
-      });
-    }
-
-    const expForm = host.querySelector("#form-vault-export");
-    if (expForm) {
-      expForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const fd = new FormData(expForm);
-        const passphrase = String(fd.get("passphrase") || "");
-        const { ok, data } = await api("/api/vault/export", {
-          method: "POST",
-          body: JSON.stringify({ node: activeName, passphrase }),
-        });
-        if (!ok) {
-          toast(data.error || bi("Export failed", "加密导出失败"), "err");
-          return;
-        }
-        const ks = data.keystore || data;
-        state.lastKeystoreExport = ks;
-        const jsonStr = JSON.stringify(ks, null, 2);
-        const blob = new Blob([jsonStr], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${activeName}.attn-keystore.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        const ta = host.querySelector("#vault-keystore-text");
-        if (ta) ta.value = jsonStr;
-        toast(bi(`Downloaded ${activeName}.attn-keystore.json`, `已加密导出并下载 ${activeName}.attn-keystore.json`), "ok");
-      });
-    }
-
-    const fileInput = host.querySelector("#vault-keystore-file");
-    if (fileInput) {
-      fileInput.addEventListener("change", () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const ta = host.querySelector("#vault-keystore-text");
-          if (ta) ta.value = String(reader.result || "");
-        };
-        reader.readAsText(f);
-      });
-    }
-
-    const impForm = host.querySelector("#form-vault-import");
-    if (impForm) {
-      impForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const fd = new FormData(impForm);
-        let parsed;
-        try {
-          parsed = JSON.parse(String(fd.get("keystore_json") || ""));
-        } catch {
-          toast(bi("Invalid keystore JSON", "密钥库 JSON 格式无效"), "err");
-          return;
-        }
-        const { ok, data } = await api("/api/vault/import", {
-          method: "POST",
-          body: JSON.stringify({
-            keystore: parsed,
-            passphrase: String(fd.get("passphrase") || ""),
-            name: String(fd.get("name") || "").trim(),
-          }),
-        });
-        if (!ok) {
-          state.lastKeystoreImport = { ok: false, detail: data.error || "Decryption failed" };
-          toast(data.error || bi("Keystore decryption failed", "密钥库解密失败（口令错误或文件被篡改）"), "err");
-          renderSecurity();
-          return;
-        }
-        state.lastKeystoreImport = { ok: true, detail: `Verified NodeID: ${data.node_id || "OK"}${data.spawned ? " (spawned)" : ""}` };
-        await refreshMesh(true);
-        toast(bi("Encrypted keystore verified & imported", "AES-256-GCM 密钥库解密验证成功"), "ok");
-      });
-    }
-
-    const rotForm = host.querySelector("#form-vault-rotate");
-    if (rotForm) {
-      rotForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const fd = new FormData(rotForm);
-        const { ok, data } = await api("/api/vault/rotate", {
-          method: "POST",
-          body: JSON.stringify({ node: activeName, reason: String(fd.get("reason") || "").trim() }),
-        });
-        if (!ok) {
-          toast(data.error || bi("Rotation failed", "密钥轮换失败"), "err");
-          return;
-        }
-        await Promise.all([refreshMesh(true), loadVaultKeys(true)]);
+        state.lastDelegateResult = data;
+        await Promise.all([refreshMesh(true), loadCustodyTree(true)]);
         renderSecurity();
-        toast(bi(`Signing key rotated → ${data.new_key_id || "new key"}`, `已完成签名密钥轮换 → ${data.new_key_id || "新密钥"}`), "ok");
+        toast(bi(`Delegation Session signed for "${data.node_name}" & root signer wiped`, `已为「${data.node_name}」签发根授权会话，离线根签名器已立即清零`), "ok");
       });
     }
 
-    const revForm = host.querySelector("#form-vault-revoke");
+    const revForm = host.querySelector("#form-custody-revoke");
     if (revForm) {
       revForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const fd = new FormData(revForm);
-        const { ok, data } = await api("/api/vault/revoke", {
+        const delegation_id = String(fd.get("delegation_id") || "").trim();
+        if (!delegation_id) return;
+        const { ok, data } = await api("/api/custody/ceremony/revoke", {
           method: "POST",
           body: JSON.stringify({
-            node: activeName,
-            key_id: String(fd.get("key_id") || "").trim(),
+            mnemonic: String(fd.get("mnemonic") || "").trim(),
+            passphrase: String(fd.get("passphrase") || ""),
+            delegation_id,
             reason: String(fd.get("reason") || "").trim(),
           }),
         });
         if (!ok) {
-          toast(data.error || bi("Revocation failed", "密钥吊销失败"), "err");
+          toast(data.error || bi("Revocation ceremony failed (check root mnemonic)", "吊销失败（请确认输入了签发该授权的正确根助记词）"), "err");
           return;
         }
-        await Promise.all([refreshMesh(true), loadVaultKeys(true)]);
+        state.lastRevokeResult = data;
+        delete state.custodyVerifyResults[delegation_id];
+        await Promise.all([refreshMesh(true), loadCustodyTree(true)]);
         renderSecurity();
-        toast(bi("Old signing key revoked", "已记录旧密钥吊销"), "warn");
+        toast(bi("Revocation Session signed; pre-revocation history preserved", "已离线签发吊销会话，热节点已失效且历史商誉完整保留"), "warn");
       });
     }
   }
@@ -777,7 +777,7 @@
   function renderSecurity() {
     const wb = W();
     const {
-      state, bi, esc, shortID, fmtBytes, api, toast, refreshMesh, loadSecurityOverview, loadVaultKeys,
+      state, bi, esc, shortID, fmtBytes, api, toast, refreshMesh, loadSecurityOverview, loadCustodyTree,
       getNodes, getActiveNode, nodeDisplayName, nodeNameByID, getAllSessions,
     } = wb;
 
@@ -811,7 +811,7 @@
         </div>
       </div>
 
-      ${renderVaultSection(active, activeName)}
+      ${renderCustodySection()}
 
       <div class="shield-grid">
         <!-- SHIELD 1: Identity & Post-Quantum Crypto -->
@@ -828,6 +828,8 @@
             <div><span style="color:var(--muted)">ML-KEM-768:</span> <span class="mono">${esc(shortID(idc.mlkem_768_key, 12, 4))}</span></div>
             <div><span style="color:var(--muted)">SHA-384 ID:</span> <span class="mono">${esc(shortID(idc.node_id_sha384 || active.node_id, 12, 6))}</span></div>
             <div><span style="color:var(--muted)">${bi("Verified Handshakes", "已验证握手")}:</span> <strong class="mono">${idc.verified_handshakes || 0}/${idc.total_peers || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Hot Mnemonic Residency", "热节点助记词留存")}:</span> <strong class="mono" style="color:var(--jade)">${idc.hot_nodes_holding_mnemonic || 0}</strong></div>
+            <div><span style="color:var(--muted)">${bi("Active Delegations", "生效根授权")}:</span> <strong class="mono">${idc.active_delegations || 0}</strong></div>
           </div>
           <div class="form-actions" style="margin-top:10px">
             <button class="btn btn-sm btn-cobalt" id="sec-btn-crypto" type="button">${bi("Run Live Crypto & Replay Test", "一键运行实时后量子加密测试")}</button>
@@ -1012,11 +1014,11 @@
       </details>
     `;
 
-    host.querySelector("#sec-btn-refresh").addEventListener("click", () => { loadSecurityOverview(false); loadVaultKeys(false); });
+    host.querySelector("#sec-btn-refresh").addEventListener("click", () => { loadSecurityOverview(false); loadCustodyTree(false); });
     host.querySelector("#sec-btn-run-all").addEventListener("click", runAllDrills);
     host.querySelector("#sec-btn-run-all-2").addEventListener("click", runAllDrills);
     host.querySelector("#sec-btn-crypto").addEventListener("click", runCryptoDemo);
-    bindVaultHandlers(host, activeName);
+    bindCustodyHandlers(host);
 
     host.querySelectorAll("[data-run-drill]").forEach((btn) => {
       btn.addEventListener("click", () => runSingleDrill(btn.dataset.runDrill));
