@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ATNP/0.1 — Xiaohongshu 3:4 Editorial Carousel (1080×1440)</title>
+  <style>
+    :root {
+      --ivory: #F7F6F2;
+      --ivory-2: #EFECE4;
+      --card: #FFFFFF;
+      --ink: #14171F;
+      --ink-2: #3A4150;
+      --muted: #646D7E;
+      --hairline: rgba(20, 23, 31, 0.12);
+      --obsidian: #0C0F15;
+      --obsidian-2: #151A24;
+      --amber: #B87B14;
+      --amber-light: #E5A93C;
+      --amber-soft: rgba(184, 123, 20, 0.10);
+      --jade: #157F52;
+      --jade-light: #2FB980;
+      --jade-soft: rgba(21, 127, 82, 0.10);
+      --coral: #BE3535;
+      --coral-soft: rgba(190, 53, 53, 0.10);
+      --cobalt: #2758BD;
+      --cobalt-soft: rgba(39, 88, 189, 0.10);
+      --scale: 0.42;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #1B1E26;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .serif {
+      font-family: "Songti SC", "Noto Serif SC", "Iowan Old Style", Georgia, serif;
+    }
+
+    .mono {
+      font-family: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+    }
+
+    /* Export helper bar (hidden on print) */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 24px;
+      background: #10131A;
+      color: #E8ECF3;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      font-size: 13px;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .toolbar button {
+      background: #1E2432;
+      color: #E8ECF3;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .toolbar button.active {
+      background: #E5A93C;
+      color: #10131A;
+      border-color: #E5A93C;
+      font-weight: 700;
+    }
+
+    .stage {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 32px;
+      padding: 36px 24px 64px;
+    }
+
+    .slide-shell {
+      width: calc(1080px * var(--scale));
+      height: calc(1440px * var(--scale));
+      position: relative;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    /* Exact 3:4 1080x1440 canvas */
+    .slide {
+      width: 1080px;
+      height: 1440px;
+      transform: scale(var(--scale));
+      transform-origin: top left;
+      padding: 76px 80px 68px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide-ivory {
+      background: var(--ivory);
+      color: var(--ink);
+    }
+
+    .slide-obsidian {
+      background: var(--obsidian);
+      color: #EEF1F7;
+    }
+
+    .top-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding-bottom: 24px;
+      border-bottom: 2px solid var(--hairline);
+    }
+
+    .slide-obsidian .top-meta {
+      border-bottom-color: rgba(255, 255, 255, 0.12);
+      color: #9AA5B8;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border: 1.5px solid rgba(184, 123, 20, 0.35); }
+    .pill-jade  { background: var(--jade-soft);  color: var(--jade);  border: 1.5px solid rgba(21, 127, 82, 0.35); }
+    .pill-dark-amber { background: rgba(229, 169, 60, 0.14); color: var(--amber-light); border: 1.5px solid rgba(229, 169, 60, 0.36); }
+
+    .foot-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 24px;
+      border-top: 2px solid var(--hairline);
+      font-size: 21px;
+      color: var(--muted);
+    }
+
+    .slide-obsidian .foot-meta {
+      border-top-color: rgba(255, 255, 255, 0.12);
+      color: #8893A7;
+    }
+
+    /* Slide 1 */
+    .s1-title {
+      font-size: 86px;
+      line-height: 1.16;
+      font-weight: 700;
+      margin: 28px 0 24px;
+      letter-spacing: -0.02em;
+    }
+
+    .s1-en {
+      font-size: 34px;
+      color: var(--amber-light);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      margin-bottom: 36px;
+    }
+
+    .s1-lead {
+      font-size: 32px;
+      line-height: 1.62;
+      color: #C4CCDC;
+      margin: 0 0 44px;
+    }
+
+    .s1-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .s1-box {
+      background: var(--obsidian-2);
+      border: 1.5px solid rgba(255, 255, 255, 0.11);
+      border-radius: 18px;
+      padding: 28px 30px;
+    }
+
+    .s1-box-k {
+      font-size: 21px;
+      color: var(--amber-light);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .s1-box-v {
+      font-size: 26px;
+      line-height: 1.45;
+      color: #EEF1F7;
+      font-weight: 600;
+    }
+
+    /* Slide 2 */
+    .slide-h2 {
+      font-size: 62px;
+      line-height: 1.2;
+      font-weight: 700;
+      margin: 22px 0 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .slide-sub {
+      font-size: 28px;
+      line-height: 1.55;
+      color: var(--ink-2);
+      margin: 0 0 28px;
+    }
+
+    .diagram-card {
+      background: var(--card);
+      border: 2px solid var(--hairline);
+      border-radius: 22px;
+      padding: 32px;
+    }
+
+    .rule-strip {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+      margin-top: 24px;
+    }
+
+    .rule-box {
+      background: var(--ivory-2);
+      border-radius: 16px;
+      padding: 22px 26px;
+      border-left: 6px solid var(--amber);
+    }
+
+    .rule-box.jade { border-left-color: var(--jade); }
+
+    .rule-box h4 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+
+    .rule-box p {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+
+    /* Slide 3 */
+    .split-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 2px solid var(--hairline);
+      border-radius: 22px;
+      padding: 34px 36px;
+    }
+
+    .panel-tag {
+      display: inline-block;
+      font-size: 20px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tag-cobalt { background: var(--cobalt-soft); color: var(--cobalt); }
+    .tag-coral  { background: var(--coral-soft);  color: var(--coral); }
+
+    .panel h3 {
+      margin: 0 0 14px;
+      font-size: 38px;
+      line-height: 1.25;
+    }
+
+    .panel ul {
+      margin: 0;
+      padding-left: 28px;
+      font-size: 25px;
+      line-height: 1.6;
+      color: var(--ink-2);
+    }
+
+    .panel li {
+      margin-bottom: 10px;
+    }
+
+    .outcome-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .outcome-chip {
+      border-radius: 14px;
+      padding: 16px 18px;
+      font-size: 20px;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+
+    .chip-muted { background: var(--ivory-2); color: var(--ink-2); }
+    .chip-jade  { background: var(--jade-soft); color: var(--jade); }
+    .chip-coral { background: var(--coral-soft); color: var(--coral); border: 1.5px solid rgba(190, 53, 53, 0.35); }
+
+    /* Slide 4 */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      margin-bottom: 26px;
+    }
+
+    .spec-card {
+      background: var(--obsidian-2);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 26px 28px;
+    }
+
+    .spec-num {
+      font-size: 46px;
+      font-weight: 800;
+      color: var(--jade-light);
+      margin-bottom: 6px;
+    }
+
+    .spec-num.amber { color: var(--amber-light); }
+
+    .spec-label {
+      font-size: 24px;
+      font-weight: 600;
+      color: #EEF1F7;
+      margin-bottom: 6px;
+    }
+
+    .spec-desc {
+      font-size: 20px;
+      color: #9AA5B8;
+      line-height: 1.45;
+    }
+
+    .terminal-box {
+      background: #07090D;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 28px 32px;
+      font-size: 23px;
+      line-height: 1.65;
+      color: #E8ECF3;
+      margin-bottom: 26px;
+    }
+
+    .url-banner {
+      background: rgba(229, 169, 60, 0.12);
+      border: 2px solid rgba(229, 169, 60, 0.42);
+      border-radius: 18px;
+      padding: 26px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .url-banner .u-main {
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--amber-light);
+    }
+
+    .url-banner .u-sub {
+      font-size: 22px;
+      color: #D2D8E4;
+      margin-top: 6px;
+    }
+
+    @media print {
+      .toolbar { display: none; }
+      body { background: #fff; }
+      .stage { display: block; padding: 0; }
+      .slide-shell {
+        width: 1080px;
+        height: 1440px;
+        box-shadow: none;
+        page-break-after: always;
+      }
+      .slide { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div><strong>ATNP/0.1 小红书 3:4 组图（1080×1440px · 零外部依赖）</strong> — 切换到 100% 即可逐张精准截图导出</div>
+    <div class="toolbar-actions">
+      <button type="button" class="active" data-scale="0.42">预览 42%</button>
+      <button type="button" data-scale="0.65">预览 65%</button>
+      <button type="button" data-scale="1">导出 100% (1080×1440)</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- SLIDE 1: THESIS -->
+    <div class="slide-shell">
+      <article class="slide slide-obsidian" id="slide-1">
+        <div class="top-meta mono">
+          <span>ATNP / 0.1 OPEN PROTOCOL</span>
+          <span class="pill pill-dark-amber">01 / 04</span>
+        </div>
+
+        <div>
+          <div class="pill pill-dark-amber mono" style="margin-bottom: 18px;">ATTENTION IS TRUST · MIT LICENSE</div>
+          <h1 class="s1-title serif">代码很便宜，<br>协议才是护城河。</h1>
+          <div class="s1-en mono">Code is cheap. The protocol is the moat. — ATNP/0.1</div>
+          <p class="s1-lead">
+            今天帮一个陌生人解决具体问题，明天另一个陌生人就有可验证的理由认真对待你的提问。<br>
+            <strong>没有中心数据库，没有全局信用分，也没有能删帖封网的单一权威。</strong>
+          </p>
+
+          <div class="s1-grid">
+            <div class="s1-box">
+              <div class="s1-box-k mono">ZERO CENTRAL DB</div>
+              <div class="s1-box-v">每个节点主权存储<br>主观非对称局部信任</div>
+            </div>
+            <div class="s1-box">
+              <div class="s1-box-k mono">ZERO-DEP GO 1.27</div>
+              <div class="s1-box-v">纯标准库参考节点<br>Ed25519 + ML-KEM-768</div>
+            </div>
+            <div class="s1-box">
+              <div class="s1-box-k mono">COLD-ROOT CUSTODY</div>
+              <div class="s1-box-v">0 个热节点存助记词<br>时间边界可吊销委托</div>
+            </div>
+            <div class="s1-box">
+              <div class="s1-box-k mono">CROSS-LANGUAGE</div>
+              <div class="s1-box-v">5 份 RFC + Protobuf v3<br>Python 3 校验 51/51</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot-meta mono">
+          <span>github.com/xrefft/attn-trust</span>
+          <span>SWIPE &rarr;</span>
+        </div>
+      </article>
+    </div>
+
+    <!-- SLIDE 2: COLD-ROOT DELEGATION DIAGRAM -->
+    <div class="slide-shell">
+      <article class="slide slide-ivory" id="slide-2">
+        <div class="top-meta mono">
+          <span>ATNP-0002 · COLD-ROOT CUSTODY</span>
+          <span class="pill pill-amber">02 / 04</span>
+        </div>
+
+        <div>
+          <h2 class="slide-h2 serif">冷根托管：<br>热节点永远不碰助记词</h2>
+          <p class="slide-sub">
+            离线冷根只负责签发限时限权的 <code>DelegationSession</code>；即使热节点被攻破，历史工作仍受时间边界保护。
+          </p>
+
+          <div class="diagram-card">
+            <svg viewBox="0 0 856 540" width="100%" height="auto" role="img" aria-label="Cold-Root to DelegationSession to Hot Node">
+              <defs>
+                <marker id="arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#B87B14"></path>
+                </marker>
+                <marker id="arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#2758BD"></path>
+                </marker>
+              </defs>
+
+              <!-- Cold Root -->
+              <rect x="28" y="16" width="800" height="132" rx="18" fill="rgba(184,123,20,0.10)" stroke="rgba(184,123,20,0.45)" stroke-width="2.5"></rect>
+              <text x="58" y="56" font-size="20" font-weight="700" fill="#B87B14" letter-spacing="1.5">AIR-GAPPED COLD ROOT · 离线冷根</text>
+              <text x="58" y="96" font-size="30" font-weight="700" fill="#14171F">12 词助记词 · 永久离线保管</text>
+              <text x="58" y="128" font-size="21" fill="#5C6475">禁止下放根权限：delegate / revoke / rotate_root</text>
+
+              <!-- Arrow 1 -->
+              <line x1="428" y1="148" x2="428" y2="206" stroke="#B87B14" stroke-width="4" marker-end="url(#arr-a)"></line>
+              <text x="452" y="184" font-size="21" font-weight="700" fill="#B87B14">冷根离线签名签发</text>
+
+              <!-- DelegationSession -->
+              <rect x="96" y="212" width="664" height="118" rx="18" fill="#FFFFFF" stroke="#2758BD" stroke-width="2.5"></rect>
+              <text x="128" y="252" font-size="20" font-weight="700" fill="#2758BD" letter-spacing="1.2">DELEGATION / REVOCATION SESSION</text>
+              <text x="128" y="290" font-size="27" font-weight="700" fill="#14171F">限时 · 限权委托凭证 + effective_at 吊销边界</text>
+              <text x="128" y="316" font-size="19" fill="#5C6475">SHA-384 内容寻址 · ATNP-JCS 确定性规范 JSON</text>
+
+              <!-- Arrow 2 -->
+              <line x1="428" y1="330" x2="428" y2="388" stroke="#2758BD" stroke-width="4" marker-end="url(#arr-c)"></line>
+              <text x="452" y="366" font-size="21" font-weight="700" fill="#2758BD">下发至日常热节点</text>
+
+              <!-- Hot Node -->
+              <rect x="28" y="394" width="800" height="132" rx="18" fill="rgba(21,127,82,0.09)" stroke="rgba(21,127,82,0.45)" stroke-width="2.5"></rect>
+              <text x="58" y="434" font-size="20" font-weight="700" fill="#157F52" letter-spacing="1.5">SOVEREIGN HOT NODE · 主权热节点（0 助记词）</text>
+              <text x="58" y="474" font-size="29" font-weight="700" fill="#14171F">Ed25519 + NIST FIPS 203 ML-KEM-768</text>
+              <text x="58" y="506" font-size="21" fill="#3A4150">AES-256-GCM 隐私信封 · 抗重放握手 · P2P HTTP/JSON</text>
+            </svg>
+          </div>
+
+          <div class="rule-strip">
+            <div class="rule-box jade">
+              <h4 class="mono">signed_at &lt; effective_at</h4>
+              <p>吊销生效前签名的历史贡献<strong>永久保持有效</strong>，轮换密钥不抹杀过往商誉。</p>
+            </div>
+            <div class="rule-box">
+              <h4 class="mono">signed_at &gt;= effective_at</h4>
+              <p>吊销生效时刻起的任何热节点签名<strong>立即全网拒收</strong>，最小化泄露半径。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot-meta mono">
+          <span>ATNP-0002 · COLD-ROOT DELEGATION</span>
+          <span>02 / 04</span>
+        </div>
+      </article>
+    </div>
+
+    <!-- SLIDE 3: DUAL-CAP QUOTA & NEVER-MERGE CONTRADICTIONS -->
+    <div class="slide-shell">
+      <article class="slide slide-ivory" id="slide-3">
+        <div class="top-meta mono">
+          <span>ATNP-0003 · QUOTA &amp; PRE-SCREENING</span>
+          <span class="pill pill-jade">03 / 04</span>
+        </div>
+
+        <div>
+          <h2 class="slide-h2 serif">硬双上限防刷屏，<br>绝不合并相反结论</h2>
+          <p class="slide-sub">
+            没有中心审核员，如何挡住 AI 水军洪流，又不把尖锐但真实的反例误杀掉？
+          </p>
+
+          <div class="split-cards">
+            <div class="panel">
+              <span class="panel-tag tag-cobalt mono">HARD DUAL-CAP DAILY QUOTA</span>
+              <h3>每日条数 + 字节数双重硬上限</h3>
+              <ul>
+                <li>跨所有对端节点、主题、Push / Pull 统一扣减；<strong>拉取响应方也要扣配额</strong></li>
+                <li>群发按接收人数乘算；换节点、发短链、打包捆绑均无法绕过</li>
+                <li><strong>受保护的纠错预留额度</strong>：日常额度用尽后，仍能发出撤回与勘误</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <span class="panel-tag tag-coral mono">CONTRADICTION-PRESERVING SCREENING</span>
+              <h3>烧 LLM Token 前先做本地极性预筛</h3>
+              <div class="outcome-row">
+                <div class="outcome-chip chip-muted">
+                  <div class="mono" style="font-size:17px;margin-bottom:6px">dedup_sybil_cluster</div>
+                  水军同义复读<br>直接折叠去重
+                </div>
+                <div class="outcome-chip chip-jade">
+                  <div class="mono" style="font-size:17px;margin-bottom:6px">append_delta</div>
+                  新增失败边界<br>保留增量证据
+                </div>
+                <div class="outcome-chip chip-coral">
+                  <div class="mono" style="font-size:17px;margin-bottom:6px">preserve_contradiction</div>
+                  结论极性相反<br><strong>绝对禁止合并</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot-meta mono">
+          <span>ATNP-0003 · ANTI-SPAM &amp; DISSENT</span>
+          <span>03 / 04</span>
+        </div>
+      </article>
+    </div>
+
+    <!-- SLIDE 4: OPEN STANDARD + CONFORMANCE + GITHUB -->
+    <div class="slide-shell">
+      <article class="slide slide-obsidian" id="slide-4">
+        <div class="top-meta mono">
+          <span>OPEN STANDARD &amp; CONFORMANCE</span>
+          <span class="pill pill-dark-amber">04 / 04</span>
+        </div>
+
+        <div>
+          <h2 class="slide-h2 serif" style="color:#EEF1F7;">开放标准 + 跨语言校验，<br>30 秒亲自跑通</h2>
+          <p class="slide-sub" style="color:#B4BDCE;">
+            不读一行 Go 参考代码，也能用 Rust / Python / TypeScript / C++ 实现互通节点并通过官方认证。
+          </p>
+
+          <div class="spec-grid">
+            <div class="spec-card">
+              <div class="spec-num mono">51 / 51</div>
+              <div class="spec-label">Python 3 独立黄金向量通过</div>
+              <div class="spec-desc">零外部依赖校验 JCS、SHA-384、冷根吊销、配额与中英反例预筛</div>
+            </div>
+            <div class="spec-card">
+              <div class="spec-num amber mono">Go 1.27</div>
+              <div class="spec-label">0 外部依赖参考实现</div>
+              <div class="spec-desc">含 5 节点 HTTP P2P 网络、8 段端到端场景与离线 Web Studio</div>
+            </div>
+            <div class="spec-card">
+              <div class="spec-num amber mono">5 RFCs</div>
+              <div class="spec-label">ATNP-0001 .. 0005 规范</div>
+              <div class="spec-desc">配套 Protobuf v3 (atnp.proto) 与 8 份 JSON Schema 2020-12</div>
+            </div>
+            <div class="spec-card">
+              <div class="spec-num mono">§18 Open</div>
+              <div class="spec-label">坦诚列出 6 项待验证假设</div>
+              <div class="spec-desc">它是可证伪的实验仪器，欢迎提交第三方实现与对抗 Challenge</div>
+            </div>
+          </div>
+
+          <div class="terminal-box mono">
+            <div style="color:#7E8BA3"># 30 秒本地验证（零外部依赖）</div>
+            <div>$ go run ./cmd/attn-trust conformance</div>
+            <div>$ python3 protocol/conformance/verify_vectors.py</div>
+            <div style="color:#4AD197">Summary: 51 PASS, 0 FAIL, 0 SKIP (total 51)</div>
+            <div>$ go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</div>
+          </div>
+
+          <div class="url-banner">
+            <div>
+              <div class="u-main mono">github.com/xrefft/attn-trust</div>
+              <div class="u-sub mono">协议主页：xrefft.github.io/attn-trust · MIT Open Source</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot-meta mono">
+          <span>ATNP/0.1 · ATTENTION IS TRUST</span>
+          <span>END</span>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var btns = document.querySelectorAll('.toolbar button[data-scale]');
+      btns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.documentElement.style.setProperty('--scale', btn.getAttribute('data-scale'));
+          btns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

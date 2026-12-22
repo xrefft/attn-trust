@@ -2,13 +2,33 @@
 
 [![CI](https://github.com/xrefft/attn-trust/actions/workflows/ci.yml/badge.svg)](https://github.com/xrefft/attn-trust/actions/workflows/ci.yml)
 [![Protocol: ATNP/0.1](https://img.shields.io/badge/Protocol-ATNP%2F0.1-blueviolet)](protocol/README.md)
-[![Go 1.27 Stdlib Only](https://img.shields.io/badge/Go-1.27%20stdlib%20only-00ADD8?logo=go)](go.mod)
+[![Go 1.27 Zero-Dep](https://img.shields.io/badge/Go-1.27%20Zero--Dep-00ADD8?logo=go)](go.mod)
+[![Python 3 Conformance](https://img.shields.io/badge/Python%203%20Conformance-51%2F51%20PASS-3776AB?logo=python)](protocol/conformance/verify_vectors.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > **Protocol-First Thesis:** *In the era of AI-assisted engineering, code is cheap; the open idea, cryptographic invariants, and interoperable protocol are the moat.*
 > **Core Hypothesis:** *Attention is trust; attention is credit.* Help a stranger solve a problem today so another stranger tomorrow has verifiable reasons to take your question seriously—**without a central database, without a global reputation score, and without a single authority that can silence dissent or revoke the network.**
 
-This repository defines the **language-agnostic [ATNP/0.1 Open Protocol Standard](protocol/README.md)** (RFC 2119 specs, Protocol Buffers v3, JSON Schema Draft 2020-12, deterministic golden test vectors, and cross-language conformance runners) alongside a **zero-dependency Go 1.27 reference node, Cold-Root Custody Workbench, and embedded offline Web Studio**.
+**Official Links:**
+- **Protocol Website (GitHub Pages):** [https://xrefft.github.io/attn-trust/](https://xrefft.github.io/attn-trust/)
+- **arXiv Preprint Source (`cs.CR` / `cs.MA` / `cs.DC`):** [`paper/atnp_paper.tex`](paper/atnp_paper.tex) · [`paper/SUBMISSION_GUIDE.md`](paper/SUBMISSION_GUIDE.md)
+- **GitHub Releases:** [`v0.1.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.0)
+- **Multi-Channel Launch Kit:** [`launch/`](launch/) (Show HN, X/Twitter, 知乎/V2EX, Xiaohongshu carousel)
+
+---
+
+## Live Workbench Preview (100% Offline Embedded UI)
+
+Run `go run ./cmd/attn-trust demo --addr 127.0.0.1:8787` to launch the bilingual (ZH/EN) Studio & Cold-Root Custody Workbench against a live 5-node HTTP P2P mesh:
+
+### Cold-Root -> DelegationSession -> Hot Operational Node Custody
+![Cold-Root Custody Workbench](docs/assets/workbench-custody.png)
+
+### Sovereign P2P Mesh, Subjective Trust Graph & Dual-Cap Quotas
+![Sovereign Mesh Overview](docs/assets/workbench-overview.png)
+
+### Cryptographic Security, ML-KEM-768 Selective Disclosure & Betrayal Audit
+![Security & Privacy Lab](docs/assets/workbench-security.png)
 
 ---
 
@@ -16,9 +36,10 @@ This repository defines the **language-agnostic [ATNP/0.1 Open Protocol Standard
 
 | Layer | Location | What It Delivers |
 |---|---|---|
-| **ATNP/0.1 Open Standard** | [`protocol/`](protocol/README.md) | 5 RFC 2119 specs ([`ATNP-0001..0005`](protocol/spec/)), Protobuf v3 ([`atnp.proto`](protocol/proto/atnp/v1/atnp.proto)), 8 Draft 2020-12 JSON Schemas ([`protocol/schema/`](protocol/schema/)), deterministic golden test vectors ([`protocol/vectors/`](protocol/vectors/)), and a zero-dependency Python 3 cross-language verifier ([`verify_vectors.py`](protocol/conformance/verify_vectors.py)). |
+| **ATNP/0.1 Open Standard** | [`protocol/`](protocol/README.md) | 5 RFC 2119 specs ([`ATNP-0001..0005`](protocol/spec/)), Protobuf v3 ([`atnp.proto`](protocol/proto/atnp/v1/atnp.proto)), 8 Draft 2020-12 JSON Schemas ([`protocol/schema/`](protocol/schema/)), deterministic golden test vectors ([`protocol/vectors/`](protocol/vectors/)), and a zero-dependency Python 3 cross-language verifier ([`verify_vectors.py`](protocol/conformance/verify_vectors.py), 51/51 PASS). |
 | **Reference Go Node** | [`internal/`](internal/), [`cmd/attn-trust/`](cmd/attn-trust/main.go) | Pure Go 1.27 stdlib (zero external deps): real Ed25519 + NIST FIPS 203 ML-KEM-768 + SHA-384 + AES-256-GCM, Cold-Root -> DelegationSession -> Hot Node custody, dual-cap daily quotas, bilingual contradiction-preserving pre-screener, sovereign HTTP P2P mesh, and all 8 Section 17 scenarios. |
-| **Offline Web Studio & Workbench** | [`internal/web/`](internal/web/) | Interactive bilingual (ZH/EN) UI embedded via `//go:embed` (zero external CDNs): live 5-node HTTP P2P mesh, Cold-Root custody ceremony workbench (0 hot nodes holding mnemonics), 8-scenario runner, and Crypto & Privacy Lab. |
+| **Offline Web Studio & Workbench** | [`internal/web/`](internal/web/) | Interactive bilingual (ZH/EN) UI embedded via `//go:embed` (zero external CDNs): live 5-node HTTP P2P mesh, Cold-Root custody ceremony workbench (`0` hot nodes holding mnemonics), 8-scenario runner, and Crypto & Privacy Lab. |
+| **arXiv Preprint & Launch Kit** | [`paper/`](paper/), [`docs/site/`](docs/site/), [`launch/`](launch/) | Publication-grade LaTeX preprint (`atnp_paper.tex`), GitHub Pages protocol landing site, and multi-channel launch assets. |
 | **Conformance Suite** | `attn-trust conformance` & `verify_vectors.py` | Certify ANY third-party ATNP/0.1 implementation (Rust, Python, TypeScript, Go, C++) against golden vectors and live HTTP wire tests. |
 
 ---

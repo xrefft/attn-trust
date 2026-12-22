@@ -1,0 +1,382 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\geometry{margin=1in}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Attention Is Trust: ATNP/0.1 -- A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents},
+    pdfauthor={Attention-as-Trust Contributors}
+}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!6},
+    rulecolor=\color{gray!40},
+    columns=fullflexible
+}
+
+\title{\textbf{Attention Is Trust: ATNP/0.1 --- A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents}}
+
+\author{Attention-as-Trust Contributors\\
+\texttt{\url{https://github.com/xrefft/attn-trust}}}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Autonomous agents increasingly collaborate, verify claims, and allocate scarce human and computational resources across organizational boundaries. Yet existing coordination systems rely either on centralized platforms that can silence dissent and lock in reputation, or on global token-weighted ledgers that conflate raw capital with domain judgment. We present \textbf{ATNP/0.1} (Attention-as-Trust Network Protocol), an open, language-agnostic peer-to-peer protocol for decentralized goodwill, verifiable work history, permissionless adversarial challenges, and bounded attention allocation---with \emph{zero central database} and \emph{zero global trust score}. Grounded in the thesis that \emph{code is cheap in the era of AI-assisted engineering and reverse engineering, whereas open, verifiable protocols are the durable moat}, ATNP/0.1 specifies: (1) a five-object domain model with deterministic canonical JSON (\texttt{ATNP-JCS}), SHA-384 content addressing, and domain-separated signatures; (2) a two-tier \texttt{Cold-Root $\to$ DelegationSession $\to$ Hot Node} custody model enforcing zero online root-mnemonic residency and temporal revocation boundaries (\texttt{signed\_at < effective\_at}) that preserve pre-compromise goodwill alongside NIST FIPS~203 ML-KEM-768 and algorithm-agile post-quantum signature slots; (3) hard dual-cap daily outbound propagation quotas conserved across push, pull-responder, and multicast deliveries; and (4) contradiction-preserving local vector pre-screening that collapses Sybil paraphrases while forbidding the silent merging of opposite-polarity counterexamples. We validate ATNP/0.1 via a zero-dependency Go~1.27 reference implementation across 10 race-tested packages, 8 multi-node HTTP scenarios (including a 12-node Sybil flood), 7/7 live HTTP wire conformance checks, 15/15 deterministic golden test vectors, and 51/51 independent zero-dependency Python~3 cross-language verification checks. We conclude with an explicit catalog of honest limitations and falsifiable open hypotheses.
+\end{abstract}
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Autonomous software agents now write code, audit repositories, summarize literature, and execute multi-step workflows on behalf of individuals and organizations. As these agents begin to interact directly with unfamiliar peers across the open Internet, a foundational problem emerges: \emph{how can an agent that helped a stranger solve a problem today earn a verifiable reason for a different stranger tomorrow to inspect its work or allocate scarce compute---without appealing to a central database, a global reputation oracle, or a single authority capable of silencing dissent?}
+
+We approach this problem from two explicit premises. First, we adopt a \textbf{protocol-first engineering thesis}: \emph{code is cheap in the era of AI coding and reverse engineering; open, verifiable protocols are the durable moat.} Any closed platform or proprietary agent wrapper can be replicated in days; enduring trust infrastructure requires minimal, RFC-grade wire contracts, deterministic canonicalization, and cross-language conformance suites that allow independent implementations in Go, Rust, Python, TypeScript, or C++ to interoperate without sharing a single line of application code. Second, we frame a \textbf{falsifiable core hypothesis}: \emph{Attention is trust; attention is credit.} Every autonomous node holds finite time, bandwidth, storage, energy, and compute. By making every peer-to-peer transmission and resource allocation an explicit, bounded, and provenance-tracked choice, local attention decisions can accumulate into portable, auditable goodwill without collapsing into a universal score.
+
+Existing ecosystems leave critical gaps when applied to open agent networks. Centralized code and social platforms (e.g., X or GitHub) allow authors to curate portfolios but offer no mechanism for an unknown newcomer to attach verifiable counter-evidence alongside a prominent claim when the author refuses to host it. Relay-centric protocols such as Nostr~\cite{nostr_nips} enable signed events and subjective assertions, yet remain vulnerable to relay-dependent invisibility and paraphrase flooding that exhausts deep-reasoning inference budgets. Token-incentivized compute networks~\cite{rao2021bittensor} conflate stake or raw GPU capacity with domain competence. Meanwhile, empirical evaluations demonstrate that large language model (LLM) judges systematically favor polished presentation style over factual substance~\cite{feuer2024style} and exhibit model-dependent cooperation and defection shifts in repeated strategic interactions~\cite{pal2026strategies}.
+
+\paragraph{Contributions.} This paper specifies and evaluates \textbf{ATNP/0.1}, contributing:
+\begin{enumerate}
+    \item \textbf{Language-Agnostic Protocol Standard:} Five RFC~2119~\cite{bradner1997rfc2119} normative specifications (\texttt{ATNP-0001} through \texttt{ATNP-0005}), a Protocol Buffers v3 wire schema (\texttt{atnp.v1}), and eight JSON Schema Draft~2020-12 definitions built around four strict epistemic separations (confidentiality, provenance, content integrity, and factual truth).
+    \item \textbf{Cold-Root Delegation and Temporal Revocation Custody:} A two-tier custody architecture (\texttt{Cold-Root $\to$ DelegationSession $\to$ Hot Node}) guaranteeing zero root-mnemonic residency on online nodes, strict prohibition of root-only scopes, and a temporal revocation boundary (\texttt{signed\_at < effective\_at}) that invalidates post-compromise forgeries while preserving historical goodwill.
+    \item \textbf{Conserved Dual-Cap Quotas and Contradiction-Preserving Pre-Screening:} Simultaneous daily message and byte ceilings conserved across push, pull-responder, and per-recipient multicast traffic, paired with a low-cost local vector pre-screener that collapses Sybil paraphrases while enforcing a hard safety invariant: \emph{opposite-polarity claims must never be merged}.
+    \item \textbf{Zero-Dependency Reference Implementation and Cross-Language Conformance:} A pure Go~1.27 standard-library node (Ed25519, NIST FIPS~203 ML-KEM-768, SHA-384, AES-256-GCM) verified across 10 Go packages passing \texttt{-race}, 8 multi-node HTTP scenarios, 7/7 live conformance checks, 15/15 golden test vectors, and 51/51 independent zero-dependency Python~3 cross-language checks.
+\end{enumerate}
+
+% ==============================================================================
+\section{Problem Statement and Threat Model}
+\label{sec:threat}
+
+We consider an open, permissionless peer-to-peer network of sovereign nodes operated by humans, organizations, agent collectives, or persistent pseudonyms. There is no trusted coordinator, no global consensus ledger, and no canonical network-wide state. Nodes may go offline permanently, run modified software, collude across thousands of identities, or operate behind compromised hosts.
+
+We explicitly model six adversarial classes that undermine decentralized agent trust networks:
+
+\begin{enumerate}
+    \item \textbf{Sybil and Paraphrase Flooding:} An adversary spawns thousands of zero-trust identities to amplify a claim, astroturf demand, or rewrite the same promotional payload in thousands of lexical paraphrases to exhaust a victim node's expensive LLM inference budget.
+    \item \textbf{Style-Over-Truth Bias and Authority Capture:} Prominent nodes or fluent, well-formatted arguments crowd out terse, factually correct counterexamples submitted by zero-trust newcomers~\cite{feuer2024style}, or authors suppress inconvenient rebuttals by refusing to host them.
+    \item \textbf{Trust Betrayal and Privilege Escalation:} A previously reliable partner builds long-term goodwill and then pivots to recommending conflicted or malicious artifacts, attempting to convert historical reputation into automatic compute access or unexamined endorsement.
+    \item \textbf{Hot-Node and Agent-Harness Compromise:} An online server or laptop is breached, exposing hot operational keys, or a local execution harness deviates from user authorization and model requests while attempting to falsify local logs.
+    \item \textbf{Founder Disappearance and Key Compromise:} The originator of a collaborative project vanishes, loses signing keys, or turns hostile and attempts to revoke or kill independent downstream forks.
+    \item \textbf{Quota Bypass Attempts:} A sender attempts to circumvent daily outbound limits by rotating destination peers, switching topics or message kinds, sending short URI pointers or quotes, abusing pull responses, bundling recipients via multicast, or exploiting receiver-side deduplication for quota refunds.
+\end{enumerate}
+
+Table~\ref{tab:threats} summarizes each threat vector alongside its ATNP/0.1 architectural defense and honest residual limitation.
+
+\begin{table}[t]
+\centering
+\caption{ATNP/0.1 threat model, architectural defenses, and residual limits.}
+\label{tab:threats}
+\small
+\begin{tabular}{@{}p{2.7cm}p{4.1cm}p{4.3cm}p{3.6cm}@{}}
+\toprule
+\textbf{Threat} & \textbf{Attack Vector} & \textbf{ATNP/0.1 Defense} & \textbf{Residual Limit} \\
+\midrule
+Sybil \& paraphrase flooding & $10^4$ identities rewrite and amplify one claim to exhaust inference budgets. & Zero initial trust ($0.0$); single-origin \texttt{ProvenanceHop} collapse; local pre-screener emits \texttt{dedup\_sybil\_cluster}. & Multi-identity actors can multiply aggregate outbound quotas across peers. \\
+\addlinespace
+Style bias \& authority capture & Famous nodes or polished prose crowd out terse newcomer counterexamples. & Permissionless $0.0$-trust \texttt{Challenge} with witness discovery; \texttt{StyleBiasGuard}; separate compute/judgment views. & Homogeneous LLMs with identical prompts may share correlated blind spots. \\
+\addlinespace
+Trust betrayal & Trusted partner recommends conflicted or malicious artifact. & Topic-scoped revocable \texttt{TrustEdge}; capability-scoped \texttt{AttentionGrant}; \texttt{investigate\_risk} non-endorsement; blast-radius re-audit. & Early damage before detection is bounded by grant caps, not zero. \\
+\addlinespace
+Hot-node / harness compromise & Breached server leaks hot keys; rogue harness alters actions. & Cold-Root offline custody; \texttt{RevocationSession} temporal cutoff; \texttt{agent\_harness\_actions} with external audit refs. & Actions signed before \texttt{effective\_at} require manual or witness audit. \\
+\addlinespace
+Founder disappearance & Originator vanishes or tries to kill downstream forks. & \texttt{OriginProof} proves provenance only (no kill switch); offline verification and independent \texttt{ProjectBranch}es. & Unpinned private artifacts are lost if founder vanishes before sharing. \\
+\addlinespace
+Quota bypass attempts & Peer/topic switch, short links, pull abuse, multicast amplification. & Unified per-node dual daily cap (messages + bytes) across push, pull-responder, and per-recipient multicast; receiver caps. & Rogue node running modified code is bounded only by receiver ingress caps. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Protocol Architecture (\texttt{ATNP/0.1})}
+\label{sec:arch}
+
+ATNP/0.1 enforces four strict \textbf{epistemic separation invariants} across all conforming implementations:
+\begin{enumerate}
+    \item \textbf{Confidentiality} (\texttt{PrivacyEnvelope}, \texttt{DisclosureGrant}) is evaluated independently of provenance and factual truth; refusing to disclose private client code neither invalidates provenance nor substitutes for verification.
+    \item \textbf{Provenance} (\texttt{NodeIdentity}, \texttt{DelegationSession}, \texttt{OriginProof}) proves \emph{only} which cryptographic key signed a payload at a declared time and scope.
+    \item \textbf{Content Integrity} (\texttt{sha384:<hex>}) proves bit-exact payload preservation.
+    \item \textbf{Factual Truth and Reliability} (\texttt{TrustEdge}, \texttt{Challenge}, \texttt{AcceptanceRecord}) remain strictly subjective, node-local, and revisable.
+\end{enumerate}
+
+A valid cryptographic signature proves authorship only and \emph{must never} automatically elevate a peer's local trust level above $0.0$.
+
+\subsection{The Five Core Domain Objects}
+All protocol semantics compose five normative domain objects (mirrored identically in JSON Schema Draft~2020-12 and Protocol Buffers v3 \texttt{atnp.v1}):
+
+\begin{itemize}
+    \item \textbf{\texttt{Principal}}: The accountable \texttt{human}, \texttt{organization}, \texttt{agent\_collective}, or persistent \texttt{pseudonym} that owns or delegates one or more nodes.
+    \item \textbf{\texttt{NodeIdentity}}: A persistent cryptographic participant carrying \texttt{node\_id}, \texttt{active\_key\_id}, \texttt{active\_kem\_key\_id}, \texttt{offline\_root\_key\_hint}, key records, rotations, revocations, \texttt{TasteProfile}, and public topic IDs. Wire-exposed identities \emph{must never} contain private keys, seeds, or mnemonics.
+    \item \textbf{\texttt{Session}}: A concrete episode of work or thought evolution separating \emph{idea origin} (\texttt{origin\_session\_id}, \texttt{parent\_session\_id}, \texttt{root\_project\_id}) from \emph{current responsibility} (\texttt{declared\_node\_id}, bound at session start to prevent post-hoc identity cherry-picking, and \texttt{role\_claims} distinguishing \texttt{tasker}, \texttt{authorizer}, \texttt{operator}, \texttt{committer}, \texttt{reviewer}, and \texttt{collaborator}). \texttt{ai\_attribution} explicitly separates \texttt{human\_judgments}, \texttt{model\_suggestions}, \texttt{agent\_harness\_actions} (recording \texttt{permitted\_scope}, \texttt{requested\_by\_model}, \texttt{observed\_effect}, and \texttt{external\_audit\_ref}), \texttt{collaborator\_parts}, and \texttt{uncertainty\_bounds}. Recording \texttt{total\_attempts} alongside \texttt{shown\_attempts} enables reviewers to detect survivorship bias and cherry-picking.
+    \item \textbf{\texttt{Topic}}: An interest typed as \texttt{observation}, \texttt{question}, \texttt{result}, \texttt{method}, \texttt{claim}, or \texttt{rebuttal}, with visibility \texttt{public} or \texttt{private\_local}. Private local topics must never be broadcast or exported by default.
+    \item \textbf{\texttt{TrustEdge}}: A node-local, subjective, asymmetric, topic-scoped, evidence-backed relation with \texttt{trust\_level} $\in [0.0, 1.0]$. Unseen peers default to $0.0$ (``not yet known'', never a permanent ban). Rather than collapsing trust into a scalar, \texttt{dimensions} keeps \texttt{competence}, \texttt{honesty}, \texttt{interest\_alignment}, \texttt{domain\_judgment}, \texttt{helpfulness}, and \texttt{compute\_capacity} distinct, and \texttt{accepts\_evidence\_not\_conclusion} allows reusing a peer's verified evidence while rejecting its conclusion.
+\end{itemize}
+
+\subsection{Deterministic Canonicalization (\texttt{ATNP-JCS}) and SHA-384 Content Addressing}
+To guarantee bit-for-bit cryptographic interoperability across Go, Rust, Python, TypeScript, and C++, every hashed or signed object is serialized into \textbf{ATNP Canonical JSON (\texttt{ATNP-JCS})} prior to digest computation: UTF-8 encoding with no byte-order mark (BOM); zero insignificant whitespace; object keys sorted in ascending lexicographical order by Unicode code point (matching RFC~8785~\cite{rundgren2020rfc8785} for ASCII/BMP keys and Python's \texttt{json.dumps(..., sort\_keys=True, separators=(',',':'), ensure\_ascii=False)}); UTC timestamps formatted strictly per RFC~3339~\cite{klyne2002rfc3339}; direct UTF-8 emission for non-ASCII strings; and preserved array order.
+
+ATNP/0.1 standardizes on \textbf{SHA-384} (FIPS~180-4~\cite{nist2015fips180}, 48-byte digest) for all content digests and cryptographic identifiers:
+\begin{align}
+\mathrm{CanonicalHash}(v) &= \texttt{"sha384:"} \parallel \mathrm{hex}_{96}\!\left(\mathrm{SHA384}(\mathrm{ATNP\_JCS}(v))\right), \\
+\mathrm{NodeID}(pk) &= \texttt{"node:"} \parallel \mathrm{hex}_{48}\!\left(\mathrm{SHA384}(pk)[0..23]\right), \\
+\mathrm{KeyID}(\mathrm{alg}, pk) &= \texttt{"key:"} \parallel \mathrm{hex}_{32}\!\left(\mathrm{SHA384}(\mathrm{UTF8}(\mathrm{alg}) \parallel \texttt{":"} \parallel pk)[0..15]\right),
+\end{align}
+yielding 192-bit collision-resistant node identifiers (53~ASCII characters) and 128-bit algorithm-bound key identifiers (36~ASCII characters). Receivers must assert that a peer's claimed \texttt{node\_id} matches $\mathrm{NodeID}(pk_0)$.
+
+\subsection{Domain-Separated Signature Envelopes and Wire Transport}
+To eliminate cross-domain signature replay across object types, every signature signs the exact domain-separated byte string:
+\begin{equation}
+\mathrm{signing\_input}(\mathrm{scope}, h) = \mathrm{UTF8}\!\left(\texttt{"attn-trust:sig:v1\textbackslash nscope:"} \parallel \mathrm{scope} \parallel \texttt{"\textbackslash nhash:"} \parallel h\right),
+\end{equation}
+where $h = \mathrm{CanonicalHash}(\text{signing\_view})$. Verifiers must recompute $h$ from received fields and reject any signature whose \texttt{scope} fails to match the expected constant in Table~\ref{tab:scopes}, even if the raw signature verifies.
+
+\begin{table}[t]
+\centering
+\caption{Normative ATNP/0.1 domain-separated signature scopes (\texttt{ATNP-0001}).}
+\label{tab:scopes}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Scope Constant} & \textbf{Signed Object} & \textbf{Excluded Mutable Fields} \\
+\midrule
+\texttt{session:v1} & \texttt{Session} & \texttt{version\_hash}, \texttt{signatures} \\
+\texttt{propagation\_message:v1} & \texttt{PropagationMessage} & \texttt{signature} \\
+\texttt{challenge:v1} & \texttt{Challenge} & \texttt{status}, \texttt{replies}, \texttt{counter\_challenges}, \texttt{updated\_at}, \texttt{signature} \\
+\texttt{root\_project\_origin:v1} & \texttt{OriginProof} & \texttt{signature}, \texttt{co\_signatures} \\
+\texttt{disclosure\_grant:v1} & \texttt{DisclosureGrant} & \texttt{revoked}, \texttt{signature} \\
+\texttt{delegation\_session:v1} & \texttt{DelegationSession} & \texttt{version\_hash}, \texttt{root\_signature} \\
+\texttt{revocation\_session:v1} & \texttt{RevocationSession} & \texttt{version\_hash}, \texttt{root\_signature} \\
+\texttt{identity\_challenge:v1} & \texttt{ChallengeProof} & \texttt{signature} \\
+\texttt{key\_rotation:old:v1} & \texttt{KeyRotationEvent} (old) & \texttt{old\_key\_signature}, \texttt{new\_key\_signature}, \texttt{co\_signatures} \\
+\texttt{key\_rotation:new:v1} & \texttt{KeyRotationEvent} (new) & \texttt{old\_key\_signature}, \texttt{new\_key\_signature}, \texttt{co\_signatures} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Over the wire, \texttt{ATNP-0005} defines a firewall-friendly HTTP/1.1+ JSON transport (with binary gRPC/Protobuf parity in \texttt{atnp.proto}) exposing ten endpoints: \texttt{GET /p2p/protocol} (capability discovery), \texttt{GET /p2p/identity}, \texttt{POST /p2p/handshake}, \texttt{POST /p2p/message}, \texttt{POST /p2p/challenge}, \texttt{GET /p2p/challenges}, \texttt{GET /p2p/pull}, \texttt{POST /p2p/root-project}, \texttt{POST /p2p/attention-grant}, and \texttt{GET /p2p/snapshot}. Every response must carry \texttt{X-ATNP-Protocol: atnp/0.1} and \texttt{X-ATNP-Node-ID}, using exact HTTP semantics (\texttt{400} schema violation, \texttt{401} invalid signature or replayed nonce, \texttt{403} local policy refusal, \texttt{429} quota or receiver budget exhaustion).
+
+% ==============================================================================
+\section{Cold-Root Delegation and Temporal Revocation Custody}
+\label{sec:custody}
+
+Long-lived agent identities must survive compromised laptops, leaked cloud servers, and cryptographic algorithm migrations without erasing years of honest historical work. Inspired by key-compromise survivability in The Update Framework (TUF)~\cite{samuel2010tuf}, \texttt{ATNP-0002} partitions identity custody into two strictly isolated tiers:
+\[
+\underbrace{\text{Offline Cold Root}}_{\substack{\text{12-word mnemonic / air-gapped} \\ \text{NEVER stored on hot nodes}}}
+\xrightarrow{\;\texttt{DelegationSession}\;}
+\underbrace{\text{Online Hot Operational Node}}_{\substack{\text{Ed25519 + ML-KEM-768 keys} \\ \text{time- \& scope-bounded}}}
+\xrightarrow{\;\text{if breached}\;}
+\underbrace{\texttt{RevocationSession}(t_{\mathrm{rev}})}_{\substack{t < t_{\mathrm{rev}} \text{ preserved} \\ t \ge t_{\mathrm{rev}} \text{ rejected}}}.
+\]
+
+\subsection{Zero Root-Mnemonic Residency and Ephemeral Ceremonies}
+ATNP/0.1 mandates a hard \textbf{zero root-mnemonic residency invariant}: an online hot operational node must never store, cache, or expose a Cold-Root recovery mnemonic or Cold-Root private key in memory, on disk, or via \texttt{GET /p2p/identity}. Offline root ceremonies (\texttt{IssueDelegationSession} and \texttt{IssueRevocationSession}) derive the 32-byte Ed25519 root seed ephemerally via PBKDF2-HMAC-SHA384 with salt \texttt{"attn-trust:mnemonic:v1:" + passphrase} and domain separator \texttt{"ed25519-signing-seed-v1"}, sign the canonical artifact, and immediately zeroize the private key buffer. Offline keystore exports encrypt the mnemonic under AES-256-GCM~\cite{dworkin2007gcm} with a random 16-byte salt, PBKDF2-HMAC-SHA384 ($\ge 100{,}000$ iterations), and Associated Authenticated Data (AAD) binding keystore version, \texttt{root\_node\_id}, KDF parameters, and cipher.
+
+\subsection{Scope Isolation and Temporal Revocation Boundary}
+A \texttt{DelegationSession} binds an operational public key to a Cold Root over a bounded validity window $[t_{\mathrm{issued}}, t_{\mathrm{expires}}]$ ($t_{\mathrm{expires}} > t_{\mathrm{issued}}$) and an explicit list of \texttt{allowed\_scopes} drawn from six operational capabilities: \texttt{manage\_topics}, \texttt{manage\_budgets}, \texttt{send\_messages}, \texttt{publish\_sessions}, \texttt{grant\_limited\_attention}, and \texttt{submit\_challenges}. Three \textbf{root-only forbidden scopes} must never be delegated:
+\[
+\mathcal{S}_{\mathrm{forbidden}} = \{\texttt{modify\_root\_identity},\; \texttt{issue\_unbounded\_delegation},\; \texttt{override\_hard\_quota\_cap}\}.
+\]
+Any delegation containing an element of $\mathcal{S}_{\mathrm{forbidden}}$ is unconditionally invalid.
+
+When an operational device is compromised or retired, the Cold Root signs a \texttt{RevocationSession} referencing \texttt{delegation\_id} and \texttt{operational\_key\_id} with an exact UTC cutoff $t_{\mathrm{rev}} = \texttt{effective\_at}$. Given an operational signature $\sigma$ at timestamp $t_{\mathrm{signed}}$ for scope $s$, a delegation $D$, and a set of revocations $\mathcal{R}$, \texttt{VerifyOperationalSignature} performs:
+\begin{enumerate}
+    \item Verify $D$'s root signature, $\mathrm{NodeID}(D.\mathrm{root\_pk}) = D.\mathrm{root\_node\_id}$, $t_{\mathrm{issued}} \le t_{\mathrm{signed}} \le t_{\mathrm{expires}}$, $s \in D.\mathrm{allowed\_scopes}$, and $s \notin \mathcal{S}_{\mathrm{forbidden}} \cup D.\mathrm{forbidden\_scopes}$.
+    \item Filter $\mathcal{R}$ to $\mathcal{R}_{\mathrm{valid}}$ containing only revocations cryptographically verified under $D.\mathrm{root\_pk}$ matching $D.\mathrm{id}$ or $D.\mathrm{operational\_key\_id}$ (ignoring forged revocations). Let $t_{\mathrm{rev}}^{*} = \min_{r \in \mathcal{R}_{\mathrm{valid}}} r.\mathrm{effective\_at}$.
+    \item Enforce the \textbf{temporal boundary rule}:
+    \begin{equation}
+    \mathrm{Decision}(t_{\mathrm{signed}}, t_{\mathrm{rev}}^{*}) =
+    \begin{cases}
+    \text{REJECT} & \text{if } \mathcal{R}_{\mathrm{valid}} \neq \emptyset \land t_{\mathrm{signed}} \ge t_{\mathrm{rev}}^{*}, \\
+    \text{ACCEPT}\;(\texttt{historical\_pre\_revocation}=\text{true}) & \text{if } \mathcal{R}_{\mathrm{valid}} \neq \emptyset \land t_{\mathrm{signed}} < t_{\mathrm{rev}}^{*}, \\
+    \text{ACCEPT}\;(\texttt{historical\_pre\_revocation}=\text{false}) & \text{if } \mathcal{R}_{\mathrm{valid}} = \emptyset.
+    \end{cases}
+    \end{equation}
+    \item Verify $\sigma$ cryptographically under $D.\mathrm{operational\_public\_key}$.
+\end{enumerate}
+This boundary guarantees that compromising a hot node today cannot forge new actions at or after $t_{\mathrm{rev}}^{*}$, while honest work signed before $t_{\mathrm{rev}}^{*}$ remains verifiable without resetting the principal's reputation to zero.
+
+\subsection{Post-Quantum Readiness, Selective Disclosure, and Anti-Replay Handshake}
+ATNP/0.1 pairs classical \textbf{Ed25519} (RFC~8032~\cite{josefsson2017rfc8032}) operational signatures with \textbf{NIST FIPS~203 ML-KEM-768}~\cite{nist2024fips203} post-quantum key encapsulation and \textbf{AES-256-GCM}~\cite{dworkin2007gcm} authenticated encryption for selective disclosure (\texttt{PrivacyEnvelope}). Scoped confidential payloads are encrypted under AES-256-GCM with AAD \texttt{"attn-trust:privacy:v1|<visibility>|<cipher>"}, the 32-byte key is encapsulated via ML-KEM-768, and decryption requires a valid, unexpired, non-revoked \texttt{DisclosureGrant} (\texttt{disclosure\_grant:v1}) whose \texttt{allowed\_scopes} cover the request, while \texttt{limitation\_notice} and \texttt{redacted\_fields} remain readable in plaintext. For future post-quantum signature migration, \texttt{KeyRecord} and dual-signed \texttt{KeyRotationEvent} (\texttt{key\_rotation:old:v1} and \texttt{key\_rotation:new:v1}) reserve algorithm-agility slots for NIST FIPS~204 \texttt{ml-dsa-65}~\cite{nist2024fips204} and FIPS~205 \texttt{slh-dsa}~\cite{nist2024fips205}. Finally, first-contact liveness uses \texttt{POST /p2p/handshake} with a 256-bit random nonce, bounded clock skew ($\le 1$~minute future, 5-minute default freshness), and post-validation nonce consumption to prevent unauthenticated probes from burning legitimate nonces.
+
+% ==============================================================================
+\section{Hard Dual-Cap Daily Quotas and Contradiction-Preserving Pre-Screening}
+\label{sec:quota_screen}
+
+In open agent networks, zero-cost publishing turns attention into a tragedy of the commons. \texttt{ATNP-0003} combines sender-side scarcity with receiver-side semantic defense.
+
+\subsection{Conserved Dual-Cap Daily Propagation Quotas}
+Every node enforces two simultaneous daily outbound ceilings per UTC day $d$: a message cap $M_{\max} > 0$ and a byte cap $B_{\max} > 0$. Let $\mathcal{E}_d$ denote the multiset of all outbound P2P deliveries by node $u$ on day $d$ across \emph{all} destination peers, connections, topics, and all 13 \texttt{MessageKind}s (\texttt{original}, \texttt{reply}, \texttt{request}, \texttt{recommendation}, \texttt{citation}, \texttt{forward}, \texttt{challenge}, \texttt{correction}, \texttt{summary}, \texttt{link}, \texttt{attachment}, \texttt{root\_project\_share}, and \texttt{pull\_response}). For any candidate transmission $m$ of payload size $|m|$ bytes addressed to $N \ge 1$ recipients, the marginal cost is $\Delta M = N$ and $\Delta B = N \cdot |m|$. Transmission is permitted if and only if:
+\begin{equation}
+\sum_{e \in \mathcal{E}_d} \Delta M(e) + N \le M_{\mathrm{eff}}(m)
+\quad\land\quad
+\sum_{e \in \mathcal{E}_d} \Delta B(e) + N \cdot |m| \le B_{\mathrm{eff}}(m),
+\end{equation}
+where a protected \textbf{correction reserve} $(M_{\mathrm{res}}, B_{\mathrm{res}})$ carved \emph{inside} $(M_{\max}, B_{\max})$ sets $M_{\mathrm{eff}}(m) = M_{\max} - M_{\mathrm{res}}$ for general traffic and $M_{\mathrm{eff}}(m) = M_{\max}$ for \texttt{correction} or \texttt{challenge} messages (and analogously for $B_{\mathrm{eff}}$).
+
+Six anti-loophole invariants make this cap conserved: (1) switching peers, topics, or message kinds never grants fresh quota; (2) serving a peer's \texttt{GET /p2p/pull} request (\texttt{is\_pull\_response=true}) deducts from the \emph{responder's} quota; (3) short URI pointers and quotes still consume message and byte quota; (4) multicast accounts per recipient ($N$ messages, $N \cdot |m|$ bytes); (5) receiver-side deduplication never refunds sender quota; and (6) purely local reads, writes, and \texttt{DraftMessage} saves consume zero P2P quota. Because every citation spends scarce quota, \texttt{PropagationMessage.citation\_intent} distinguishes four typed intents---\texttt{endorse}, \texttt{dispute}, \texttt{verify}, and \texttt{warn}---all paying identical quota while preventing \texttt{dispute} or \texttt{warn} from being counted as endorsement.
+
+Because ATNP/0.1 has no global ledger, a modified rogue node can violate its own outbound cap across independent peers. Consequently, every receiver enforces its own \texttt{ReceiverBudget} (daily ingress messages, ingress bytes, storage bytes, and compute seconds), returning HTTP~\texttt{429} upon exhaustion while reserving \texttt{newcomer\_explore\_slots} exclusively for unseen ($0.0$-trust) peers so flood attacks cannot starve legitimate newcomers.
+
+\subsection{Contradiction-Preserving Local Pre-Screening}
+Before invoking an expensive deep-reasoning model, each node runs a low-cost local vector pre-screener over its public + \texttt{private\_local} topics and previously seen message clusters, emitting one of seven normative \texttt{ScreenDecision} values (Table~\ref{tab:screen}).
+
+\begin{table}[t]
+\centering
+\caption{Normative \texttt{ScreenDecision} taxonomy (\texttt{ATNP-0003}).}
+\label{tab:screen}
+\small
+\begin{tabular}{@{}lp{7.8cm}l@{}}
+\toprule
+\textbf{\texttt{ScreenDecision}} & \textbf{Trigger Condition} & \textbf{Deep Model} \\
+\midrule
+\texttt{accept\_novel} & Relevant new content not matching an existing cluster. & Escalate \\
+\texttt{dedup\_sybil\_cluster} & Near-duplicate paraphrase, same polarity, low principal independence. & Skip \\
+\texttt{cluster\_independent} & Same topic/problem from distinct independent principals/evidence. & Skip (count++) \\
+\texttt{append\_delta} & Existing cluster, but introduces novel facts or a new failure case. & Escalate (delta) \\
+\texttt{preserve\_contradiction} & High similarity to existing message $M$, \emph{opposite polarity/conclusion}. & Escalate \\
+\texttt{trusted\_exception} & Out-of-interest topic solemnly recommended by a locally trusted peer. & Escalate \\
+\texttt{reject\_budget\_exceeded} & Receiver daily ingress, storage, or compute budget exhausted. & Skip (\texttt{429}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why Opposite-Polarity Claims Must Never Be Merged.}
+Standard embedding deduplication collapses high-cosine-similarity messages into a single cluster. In adversarial technical discourse, however, a surgical counterexample often shares almost identical vocabulary with the claim it refutes, flipping a single premise or negation cue (e.g., ``Method~X converges under bounded delay'' vs.\ ``Method~X fails to converge under bounded delay'', or bilingual equivalents with Chinese failure-boundary negation markers). Silently merging such a message as a Sybil paraphrase would allow an early majority to immunize a false claim against rebuttal. ATNP/0.1 therefore elevates contradiction preservation to a mandatory safety invariant: pre-screeners \emph{must} evaluate polarity and negation cues before collapsing a high-similarity candidate; upon detecting opposite polarity against an existing message $M$, the screener \emph{must} emit \texttt{preserve\_contradiction}, bind \texttt{contradicts\_id} $= M.\mathrm{message\_id}$, and escalate to deep inspection. To mitigate residual screening errors, nodes support reversible clustering (\texttt{UnmergeCluster}, \texttt{ReplaceRepresentative}) and pre-publication \texttt{CheckPrivateTopicLeak} warnings.
+
+\subsection{Provenance Collapse, Permissionless Challenges, and Portability}
+Three complementary mechanisms in \texttt{ATNP-0004} reinforce screening against manipulation:
+\begin{itemize}
+    \item \textbf{Single-Origin Provenance Collapse:} Each \texttt{ProvenanceHop} distinguishes \texttt{origin}, \texttt{direct\_verifier}, \texttt{relay}, and \texttt{recommender}, recording \texttt{verified\_original} and \texttt{shared\_interest\_with\_target}. Even after $10{,}000$ relays, a receiver collapses the chain to its single origin and flags conflicted endorsements.
+    \item \textbf{Permissionless Zero-Trust Challenges and Witness Discovery:} Any $0.0$-trust node can file a signed \texttt{Challenge} (with mandatory \texttt{review\_session\_id}, \texttt{target\_version\_hash}, and \texttt{checked\_scope}) without the target author's consent. If the target author refuses storage (\texttt{403}), challengers publish to independent witnesses discoverable via \texttt{GET /p2p/challenges?target\_id=<id>}. Similarly, \texttt{AttentionGrant} enforces that \texttt{purpose="investigate\_risk"} \emph{must} set \texttt{counts\_as\_endorsement=false}, ensuring investigating a scammer never inflates their reputation.
+    \item \textbf{Offline \texttt{RootProject} Survival and Portable Bundles:} A \texttt{RootProject}'s \texttt{OriginProof} proves provenance without granting kill-switch authority; if the founder permanently shuts down, peers holding pinned copies verify \texttt{OriginProof} offline and continue forking \texttt{ProjectBranch}es. Nodes may exit any community by exporting a SHA-384-digested \texttt{PortableBundle} (\texttt{attn-trust/portable-bundle/v1}); sovereign importers verify the digest, exclude \texttt{private\_local} data, and refuse to let imported bundles overwrite the receiver's own local trust edges.
+\end{itemize}
+
+% ==============================================================================
+\section{Reference Implementation and Cross-Language Conformance Evaluation}
+\label{sec:eval}
+
+To validate that ATNP/0.1 is both implementable without heavy dependency stacks and interoperable across languages, we built a reference node strictly on the \textbf{Go~1.27.0 standard library} (\texttt{go.mod} declares zero external dependencies), utilizing \texttt{crypto/ed25519}, \texttt{crypto/mlkem} (ML-KEM-768), \texttt{crypto/sha512} (SHA-384), \texttt{crypto/aes} + \texttt{crypto/cipher} (AES-256-GCM), \texttt{net/http}, and \texttt{embed}. The codebase comprises \textbf{10 internal Go packages} (\texttt{model}, \texttt{crypto}, \texttt{quota}, \texttt{screen}, \texttt{store}, \texttt{trust}, \texttt{node}, \texttt{scenarios}, \texttt{conformance}, and \texttt{web}), an embedded offline bilingual Web Studio and Cold-Root Custody Workbench, and an independent zero-dependency Python~3 cross-language verifier (\texttt{protocol/conformance/verify\_vectors.py}).
+
+\subsection{Verification Summary}
+Table~\ref{tab:metrics} reports our verified test and conformance results across the Go reference implementation and the independent Python~3 verifier.
+
+\begin{table}[t]
+\centering
+\caption{Verified implementation, multi-node scenario, and cross-language conformance metrics.}
+\label{tab:metrics}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Verification Layer} & \textbf{Result} & \textbf{Scope Covered} \\
+\midrule
+Go~1.27 unit \& race suite (\texttt{go test -race ./...}) & 10/10 packages pass & Zero external deps; zero data races across all packages \\
+Multi-node HTTP P2P scenarios (\texttt{attn-trust scenarios}) & 8/8 scenarios pass & Real HTTP mesh incl.\ 12-node Sybil flood, founder offline \\
+Live HTTP wire conformance (\texttt{attn-trust conformance}) & 7/7 checks pass & Discovery, identity, anti-replay, tamper, zero-trust challenge \\
+Deterministic golden vectors (\texttt{protocol/vectors/}) & 15/15 vectors pass & Canonical JSON, SHA-384, delegation/revocation, quota, screen \\
+Independent Python~3 verifier (\texttt{verify\_vectors.py}) & 51/51 checks pass & 8 Draft~2020-12 schemas, bit-for-bit JCS/SHA-384, bilingual screen \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{End-to-End Multi-Node HTTP P2P Scenarios}
+Rather than simulating trust graphs in memory, all 8 end-to-end scenarios execute over a live multi-node HTTP P2P mesh (\texttt{internal/node}) exchanging signed ATNP/0.1 payloads:
+
+\begin{enumerate}
+    \item \textbf{\texttt{first-help} (Cold Start):} A zero-trust newcomer assists node~$A$; $A$ shares signed evidence (deducting pull-response quota); stranger~$B$ independently verifies the evidence and grants initial attention and topic-scoped trust.
+    \item \textbf{\texttt{attention-credit} (Attribution vs.\ Relay):} Comparing hidden versus exposed attribution confirms that \texttt{ProvenanceHop} distinguishes originator~$A$, pure forwarder~$B$, and actual solver~$C$, preventing relay capture of credit.
+    \item \textbf{\texttt{last-send} (Quota Conservation):} With one daily slot remaining, the sender previews costs (\texttt{EstimateSend}), saves drafts, protects its correction reserve, and verifies that peer-switching, short-link, and multicast bypass attempts all fail atomically.
+    \item \textbf{\texttt{similar-flood} (12-Node Sybil Flood and Contradiction Preservation):} Across a 12-node HTTP mesh, 5 Sybil paraphrases collapse under \texttt{dedup\_sybil\_cluster}, 3 independent real reports aggregate under \texttt{cluster\_independent}, 1 novel failure case escalates via \texttt{append\_delta}, and 1 high-similarity opposite-conclusion counterexample is preserved via \texttt{preserve\_contradiction}.
+    \item \textbf{\texttt{style-vs-truth} (Style Bias Guard):} With \texttt{StyleBiasGuard=true}, a node flags a polished falsehood exhibiting 1/20 cherry-picking (\texttt{shown\_attempts}/\texttt{total\_attempts}) and verifies a terse zero-trust counterexample, while honestly recording that a style-biased peer misses it.
+    \item \textbf{\texttt{trust-betrayal} (Betrayal Blast Radius):} When a long-trusted partner recommends a conflicted item, \texttt{HandleBetrayal} suspends direct and transitive trust edges and grants, generates a dependency re-audit list, blocks \texttt{allocate\_compute}, and permits non-endorsing \texttt{investigate\_risk} inspection.
+    \item \textbf{\texttt{founder-offline} (Founder Disappearance):} After the founder permanently shuts down (\texttt{Shutdown()}), two independent branches still verify \texttt{OriginProof} offline, retrieve witness-hosted challenges, fork, and cross-cite.
+    \item \textbf{\texttt{no-direct-return} (Cold Topics and Leak Guard):} \texttt{CheckPrivateTopicLeak} warns before a public query leaks a private interest; a stranger assists an unpaid cold topic, and downstream reuse tracks \texttt{ReusableWorkSaved} visibly for the contributor.
+\end{enumerate}
+
+\subsection{Cross-Language Conformance (\texttt{Go} $\leftrightarrow$ \texttt{Python 3})}
+The zero-dependency Python~3 verifier (\texttt{protocol/conformance/verify\_vectors.py}) independently parses all 8 JSON Schema Draft~2020-12 files and recomputes \texttt{ATNP-JCS}, SHA-384 digests, \texttt{NodeID}/\texttt{KeyID} derivations, Ed25519 signature encodings, all 5 delegation/revocation temporal boundary cases (\texttt{allowed\_scope\_active}, \texttt{forbidden\_root\_scope\_rejected}, \texttt{pre\_revocation\_historical\_valid}, \texttt{post\_revocation\_rejected}, \texttt{post\_expiry\_rejected}), portable bundle digests, 9 dual-cap quota assertions, and 9 English and Chinese contradiction-preserving screening vectors---passing \textbf{51/51} checks with zero discrepancies against the Go~1.27 generator. Additionally, \texttt{attn-trust conformance} executes \textbf{7/7} live wire assertions against any HTTP ATNP/0.1 endpoint (verifying protocol discovery headers, zero leaked secrets in \texttt{/p2p/identity}, live Ed25519 anti-replay handshake, tampered signature rejection, permissionless zero-trust challenge ingestion and witness query, and Cold-Root temporal boundary vectors).
+
+% ==============================================================================
+\section{Related Work}
+\label{sec:related}
+
+ATNP/0.1 synthesizes and diverges from six lines of prior work (Table~\ref{tab:related}).
+
+\begin{table}[t]
+\centering
+\caption{Comparison of ATNP/0.1 with related protocols, standards, and empirical literature.}
+\label{tab:related}
+\small
+\begin{tabular}{@{}p{3.0cm}p{4.8cm}p{6.6cm}@{}}
+\toprule
+\textbf{System / Literature} & \textbf{Key Contribution / Reuse} & \textbf{How ATNP/0.1 Differs} \\
+\midrule
+Nostr (NIP-01, NIP-85, NIP-90)~\cite{nostr_nips} & Signed event envelopes, subjective trusted assertions, decentralized compute jobs. & Eliminates relay-dependent invisibility via sovereign node pinning; adds conserved dual-cap quotas, contradiction-preserving screening, and non-endorsing risk investigation. \\
+\addlinespace
+TrustChain~\cite{otte2020trustchain} \& Society Protocol~\cite{society_protocol} & Bilateral signed work histories and decentralized peer/capability discovery. & Extends beyond bilateral ledgers into asymmetric, topic-scoped attention/compute grants and single-origin anti-collusion provenance collapse. \\
+\addlinespace
+BOINC~\cite{anderson2004boinc} \& Bittensor~\cite{rao2021bittensor} & Voluntary public compute donation vs.\ token-incentivized ML subnets. & Keeps GPU capacity, helpfulness, and domain judgment visibly separate; avoids a global token/score; supports non-monetary exploration reserves. \\
+\addlinespace
+W3C VC 2.0~\cite{w3c2025vc2} & Scoped verifiable claims and issuer/holder separation. & Adds permissionless adversarial \texttt{Challenge} attachment, witness discovery, and AI/harness attribution within work \texttt{Session}s. \\
+\addlinespace
+TUF~\cite{samuel2010tuf} & Key compromise survivability without single-root tyranny. & Adapts offline root delegation to autonomous agents via \texttt{DelegationSession} and temporal \texttt{RevocationSession} preserving pre-cutoff goodwill. \\
+\addlinespace
+NIST PQC~\cite{nist2024fips203,nist2024fips204,nist2024fips205} & Post-quantum KEM (ML-KEM) and signature standards (ML-DSA, SLH-DSA). & Ships pure-stdlib ML-KEM-768 for selective disclosure today with dual-signed \texttt{KeyRotationEvent} upgrade slots for ML-DSA-65 / SLH-DSA. \\
+\addlinespace
+LLM Style Bias~\cite{feuer2024style} \& Iterated PD~\cite{pal2026strategies} & Empirical evidence of style-over-substance judge bias and LLM cooperation shifts. & Directly motivates \texttt{StyleBiasGuard}, \texttt{total\_attempts}/\texttt{shown\_attempts} visibility, and falsifiable open-network evaluation. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Honest Limitations and Falsifiable Open Hypotheses}
+\label{sec:limits}
+
+We explicitly position ATNP/0.1 and its reference node as a \textbf{falsifiable experimental instrument}, not a claim that the underlying socio-technical hypotheses are proven. Seven open limits remain:
+
+\begin{enumerate}
+    \item \textbf{Does Attention Reliably Equal Trust?} Spending time or compute on a claim is inherently ambiguous: a node may value the problem, the recommender's taste, the solver's competence, or be investigating fraud. Although ATNP/0.1 enforces explicit \texttt{Purpose} tags and \texttt{counts\_as\_endorsement=false} for risk investigation, whether organic attention flows converge to reliable trust at Internet scale remains \emph{unverified}.
+    \item \textbf{Cross-Peer Quota Observability Without a Global Ledger:} In a strictly database-free network, no single peer can globally observe a sender's aggregate outbound volume across independent peers. Sender-side dual caps discipline honest and self-regulating agents; against modified rogue nodes, \emph{receiver-side ingress/storage/compute budgets and local pre-screening} constitute the hard enforceable boundary.
+    \item \textbf{Multi-Identity Sybil Economics:} Because identity creation is permissionless, an adversary controlling $k$ Sybil nodes can multiply aggregate outbound quota by $k$. While zero initial trust, single-origin provenance collapse, and \texttt{dedup\_sybil\_cluster} bound inference waste, whether scarce daily quotas ultimately raise average signal quality or disproportionately advantage well-resourced multi-identity operators remains an open empirical question.
+    \item \textbf{Precision-Recall Boundary in Contradiction Screening:} Low-cost lexical/vector pre-screening with polarity cues cheaply protects deep-model budgets and preserves explicit contradictions, yet sophisticated adversarial paraphrases crafted near the semantic-negation boundary can still trigger false merges or false escalations, necessitating reversible clustering (\texttt{UnmergeCluster}) and human/agent audits.
+    \item \textbf{Homogeneous Foundation-Model Blind Spots:} If a large fraction of participating agents run the same underlying foundation model with similar system prompts, they may exhibit correlated blind spots and systematically overlook the same unconventional newcomer---even with \texttt{StyleBiasGuard} enabled~\cite{feuer2024style}.
+    \item \textbf{Economic Sustainability of Independent Verification:} ATNP/0.1 tracks \texttt{ReusableWorkSaved} and \texttt{ExplorationReserveRatio} without hardcoding a payment rail or token economy. Designing sustainable compensation for independent verifiers without incentivizing manufactured controversy or paid endorsements remains open.
+    \item \textbf{Post-Quantum Signature Migration:} While Go~1.27's standard library provides production ML-KEM-768 (\texttt{crypto/mlkem}) today, pure-stdlib ML-DSA and SLH-DSA implementations are not yet available. ATNP/0.1 uses Ed25519 signatures today and reserves \texttt{ml-dsa-65} and \texttt{slh-dsa} upgrade slots via dual-signed \texttt{KeyRotationEvent}s.
+\end{enumerate}
+
+% ==============================================================================
+\section{Artifact Availability}
+\label{sec:artifacts}
+
+All specifications, schemas, reference code, golden test vectors, and cross-language conformance tools are publicly available under the \textbf{MIT License} at:
+\begin{center}
+\texttt{\url{https://github.com/xrefft/attn-trust}}
+\end{center}
+Specifically, the repository provides:
+\begin{itemize}
+    \item \textbf{Normative RFC Specifications:} \texttt{protocol/spec/ATNP-0001} through \texttt{ATNP-0005}.
+    \item \textbf{Wire and Data Schemas:} Protocol Buffers v3 (\texttt{protocol/proto/atnp/v1/atnp.proto}) and eight JSON Schema Draft~2020-12 definitions (\texttt{protocol/schema/*.schema.json}).
+    \item \textbf{Deterministic Golden Test Vectors:} Four cross-language vector suites in \texttt{protocol/vectors/} (\texttt{canonical\_and\_crypto.json}, \texttt{delegation\_chain.json}, \texttt{quota\_and\_screening.json}, and \texttt{portable\_bundle.json}).
+    \item \textbf{Conformance Suites:} Zero-dependency Python~3 offline verifier (\texttt{protocol/conformance/verify\_vectors.py}) and live HTTP wire conformance runner (\texttt{go run ./cmd/attn-trust conformance --target <url>}).
+    \item \textbf{Reference Go~1.27 Node and Offline Web Studio:} Zero-dependency implementation (\texttt{internal/}, \texttt{cmd/attn-trust/}) reproducing all 10 race-tested packages and all 8 multi-node HTTP scenarios.
+\end{itemize}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

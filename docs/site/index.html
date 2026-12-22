@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ATNP/0.1 — Attention-as-Trust Open Network Protocol</title>
+  <meta name="description" content="Code is cheap. The protocol is the moat. ATNP/0.1 is a language-agnostic open network protocol for verifiable goodwill, Cold-Root delegation, dual-cap quotas, and contradiction-preserving screening.">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('atnp-theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark mono">AT</span>
+        <span>ATNP</span>
+        <span class="brand-version mono">v0.1</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#architecture">Cold-Root</a>
+        <a href="#invariants">Invariants</a>
+        <a href="#specs">RFC Specs</a>
+        <a href="#artifacts">Schemas &amp; Vectors</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#challenges">Paper &amp; Open Challenges</a>
+      </nav>
+      <div class="header-actions">
+        <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle color theme">
+          <span id="theme-icon" aria-hidden="true">&#9790;</span>
+          <span id="theme-label">Obsidian</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>Open Network Protocol Standard · MIT Licensed</span>
+        </div>
+        <h1 class="serif">
+          Code is cheap. The protocol is the moat.
+          <span class="subtitle-line">ATNP/0.1 — Attention is Trust.</span>
+        </h1>
+        <p class="hero-lead">
+          Help a stranger solve a problem today so another stranger tomorrow has verifiable reasons to take your question seriously—<strong>without a central database, without a global reputation score, and without a single authority that can silence dissent or revoke the network.</strong>
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#quickstart">30-Second Quickstart</a>
+          <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust/blob/main/protocol/README.md" target="_blank" rel="noopener">Read ATNP/0.1 Standard</a>
+          <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust" target="_blank" rel="noopener">GitHub Repository</a>
+          <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust/blob/main/paper/atnp_paper.tex" target="_blank" rel="noopener">arXiv Preprint (LaTeX)</a>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-item">
+            <div class="stat-value mono">Go 1.27 · 0 Deps</div>
+            <div class="stat-label">Pure standard library reference node, CLI, and embedded offline Web Studio.</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value mono">Ed25519 + ML-KEM-768</div>
+            <div class="stat-label">NIST FIPS 203 post-quantum KEM, SHA-384 addressing, AES-256-GCM envelopes.</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value mono">51 / 51 PASS</div>
+            <div class="stat-label">Independent zero-dependency Python 3 cross-language golden vector verification.</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value mono">5 RFCs · 8 Schemas</div>
+            <div class="stat-label">Language-agnostic wire standard (HTTP/JSON &amp; Protobuf v3) for Go, Rust, Python, TS.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Cold-Root Delegation Diagram -->
+    <section id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Custody &amp; Wire Architecture</div>
+          <h2 class="serif">Cold-Root Delegation: Zero Hot Nodes Holding Mnemonics</h2>
+          <p>
+            Long-term principal identity stays permanently air-gapped. Operational hot nodes receive time-bounded, scope-limited delegations and interoperate peer-to-peer across any language implementation.
+          </p>
+        </div>
+
+        <div class="diagram-frame">
+          <svg class="diagram-svg" viewBox="0 0 980 350" role="img" aria-label="Cold-Root Delegation to Sovereign Hot Nodes over ATNP/0.1">
+            <defs>
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--amber)"></path>
+              </marker>
+              <marker id="arrow-cobalt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--cobalt)"></path>
+              </marker>
+              <marker id="arrow-jade" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--jade)"></path>
+              </marker>
+            </defs>
+
+            <!-- Cold Root Box -->
+            <rect x="16" y="34" width="236" height="278" rx="12" fill="var(--amber-soft)" stroke="var(--amber-border)" stroke-width="1.5"></rect>
+            <text x="34" y="62" font-size="11" font-weight="700" letter-spacing="1" fill="var(--amber)">AIR-GAPPED COLD ROOT</text>
+            <text x="34" y="88" font-size="17" font-weight="700" fill="var(--ink)">Root Principal Key</text>
+            <text x="34" y="110" font-size="12.5" fill="var(--ink-secondary)">12-word mnemonic · Offline only</text>
+
+            <rect x="34" y="128" width="200" height="58" rx="8" fill="var(--card)" stroke="var(--hairline-strong)"></rect>
+            <text x="46" y="150" font-size="11.5" font-weight="700" fill="var(--ink)">Root-Only Forbidden Scopes</text>
+            <text x="46" y="170" font-size="11" fill="var(--coral)">delegate · revoke · rotate_root</text>
+
+            <rect x="34" y="200" width="200" height="92" rx="8" fill="var(--card)" stroke="var(--hairline-strong)"></rect>
+            <text x="46" y="222" font-size="11.5" font-weight="700" fill="var(--ink)">Temporal Revocation Boundary</text>
+            <text x="46" y="242" font-size="11" fill="var(--jade)">signed_at &lt; effective_at : VALID</text>
+            <text x="46" y="260" font-size="11" fill="var(--coral)">signed_at &gt;= effective_at : REJECT</text>
+            <text x="46" y="279" font-size="10.5" fill="var(--muted)">Historical work survives rotation</text>
+
+            <!-- Arrow Cold Root -> Hot Node A -->
+            <line x1="252" y1="138" x2="344" y2="138" stroke="var(--amber)" stroke-width="2" marker-end="url(#arrow-amber)"></line>
+            <text x="298" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="var(--amber)">DelegationSession</text>
+            <text x="298" y="129" text-anchor="middle" font-size="10" fill="var(--muted)">time &amp; scope bound</text>
+
+            <line x1="252" y1="226" x2="344" y2="226" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-amber)"></line>
+            <text x="298" y="218" text-anchor="middle" font-size="10.5" fill="var(--muted)">RevocationSession</text>
+
+            <!-- Hot Node A -->
+            <rect x="350" y="34" width="268" height="278" rx="12" fill="var(--card)" stroke="var(--cobalt-border)" stroke-width="1.5"></rect>
+            <text x="368" y="62" font-size="11" font-weight="700" letter-spacing="1" fill="var(--cobalt)">SOVEREIGN HOT NODE A (GO 1.27)</text>
+            <text x="368" y="86" font-size="15.5" font-weight="700" fill="var(--ink)">Operational Keys (No Root Seed)</text>
+
+            <rect x="368" y="102" width="232" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="380" y="121" font-size="11.5" font-weight="700" fill="var(--ink)">Ed25519 + NIST FIPS 203 ML-KEM-768</text>
+            <text x="380" y="137" font-size="10.5" fill="var(--muted)">AES-256-GCM PrivacyEnvelope · Anti-replay</text>
+
+            <rect x="368" y="156" width="232" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="380" y="175" font-size="11.5" font-weight="700" fill="var(--ink)">Hard Dual-Cap Daily Quota Ledger</text>
+            <text x="380" y="191" font-size="10.5" fill="var(--muted)">Msgs + Bytes · Pull deduction · Reserve</text>
+
+            <rect x="368" y="210" width="232" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="380" y="229" font-size="11.5" font-weight="700" fill="var(--ink)">Contradiction-Preserving Screener</text>
+            <text x="380" y="245" font-size="10.5" fill="var(--muted)">Collapse Sybils · Never merge opposites</text>
+
+            <rect x="368" y="264" width="232" height="34" rx="7" fill="var(--jade-soft)" stroke="var(--jade-border)"></rect>
+            <text x="380" y="285" font-size="11" font-weight="600" fill="var(--jade)">Local Trust Graph (0.0 initial · asymmetric)</text>
+
+            <!-- Wire Arrows A <-> B -->
+            <line x1="618" y1="142" x2="704" y2="142" stroke="var(--cobalt)" stroke-width="2" marker-end="url(#arrow-cobalt)" marker-start="url(#arrow-cobalt)"></line>
+            <text x="661" y="120" text-anchor="middle" font-size="11" font-weight="700" fill="var(--cobalt)">ATNP/0.1 Wire</text>
+            <text x="661" y="134" text-anchor="middle" font-size="10" fill="var(--muted)">HTTP/JSON · Proto</text>
+
+            <line x1="618" y1="226" x2="704" y2="226" stroke="var(--jade)" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow-jade)" marker-start="url(#arrow-jade)"></line>
+            <text x="661" y="218" text-anchor="middle" font-size="10" fill="var(--jade)">Zero-Trust</text>
+            <text x="661" y="242" text-anchor="middle" font-size="10" fill="var(--jade)">Challenges</text>
+
+            <!-- Hot Node B -->
+            <rect x="710" y="34" width="254" height="278" rx="12" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.5"></rect>
+            <text x="728" y="62" font-size="11" font-weight="700" letter-spacing="1" fill="var(--jade)">ANY CONFORMANT NODE B</text>
+            <text x="728" y="86" font-size="15.5" font-weight="700" fill="var(--ink)">Rust · Python · TS · Go · C++</text>
+
+            <rect x="728" y="102" width="218" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="740" y="121" font-size="11.5" font-weight="700" fill="var(--ink)">ATNP-JCS + SHA-384 Verify</text>
+            <text x="740" y="137" font-size="10.5" fill="var(--muted)">Deterministic cross-language digests</text>
+
+            <rect x="728" y="156" width="218" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="740" y="175" font-size="11.5" font-weight="700" fill="var(--ink)">Receiver Ingress &amp; Explore Caps</text>
+            <text x="740" y="191" font-size="10.5" fill="var(--muted)">Hard local boundary against floods</text>
+
+            <rect x="728" y="210" width="218" height="44" rx="7" fill="var(--surface)" stroke="var(--hairline)"></rect>
+            <text x="740" y="229" font-size="11.5" font-weight="700" fill="var(--ink)">Offline OriginProof &amp; Bundles</text>
+            <text x="740" y="245" font-size="10.5" fill="var(--muted)">Survives founder offline · Portable</text>
+
+            <rect x="728" y="264" width="218" height="34" rx="7" fill="var(--cobalt-soft)" stroke="var(--cobalt-border)"></rect>
+            <text x="740" y="285" font-size="11" font-weight="600" fill="var(--cobalt)">X-ATNP-Protocol: atnp/0.1</text>
+          </svg>
+          <div class="diagram-caption">
+            <span><strong>Invariant:</strong> Hot operational nodes MUST NOT store Cold-Root mnemonics or hold root-only scopes.</span>
+            <span class="mono">ATNP-0001 · ATNP-0002 · ATNP-0003 · ATNP-0004 · ATNP-0005</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Invariants -->
+    <section id="invariants">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Protocol Primitives</div>
+          <h2 class="serif">Four Cryptographic &amp; Epistemic Invariants</h2>
+          <p>
+            Instead of a platform policy that can be quietly changed by an operator, ATNP/0.1 encodes its anti-spam, custody, and dissent rules directly into verifiable protocol invariants.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <span class="card-badge badge-amber mono">ATNP-0002 · CUSTODY &amp; PQC</span>
+            <h3>Cold-Root Delegation &amp; Temporal Revocation</h3>
+            <p>
+              Offline 12-word mnemonics sign time-bounded, scope-limited <code>DelegationSession</code> certificates for hot nodes. If a hot key is compromised, a <code>RevocationSession</code> sets <code>effective_at</code>: historical signed work before <code>effective_at</code> stays valid while anything at or after is rejected. Hybrid Ed25519 + NIST FIPS 203 <code>ML-KEM-768</code> protects envelopes today with algorithm-agile PQC signature slots.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-cobalt mono">ATNP-0003 · ANTI-SPAM</span>
+            <h3>Hard Dual-Cap Daily Quotas</h3>
+            <p>
+              Every node enforces simultaneous daily message-count and byte-volume caps across all peers, topics, push, and pull traffic. Pull-responders deduct quota on serve; multicast accounts per recipient; switching peers or shortening links never bypasses caps; and a protected correction reserve guarantees room for retractions and counterexamples.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-coral mono">ATNP-0003 · EPISTEMIC INTEGRITY</span>
+            <h3>Contradiction-Preserving Local Pre-Screening</h3>
+            <p>
+              Before spending inference tokens, each node runs local bilingual vector pre-screening. Paraphrased Sybil floods collapse (<code>dedup_sybil_cluster</code>), independent confirmations cluster (<code>cluster_independent</code>), new failure modes append (<code>append_delta</code>), and opposite-polarity claims <strong>MUST NEVER</strong> be merged away (<code>preserve_contradiction</code>).
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-jade mono">ATNP-0004 · SOVEREIGN TRUST</span>
+            <h3>Permissionless Challenges &amp; Portable Goodwill</h3>
+            <p>
+              Any unknown <code>0.0</code>-trust peer can attach a signed <code>Challenge</code> beside a claim, discoverable via witnesses even if the author goes offline. Trust is strictly local, topic-scoped, and asymmetric—<code>PurposeInvestigateRisk</code> never counts as endorsement—and verifiable work history exports cleanly via <code>attn-trust/portable-bundle/v1</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 Normative RFCs -->
+    <section id="specs">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Normative Specifications (RFC 2119)</div>
+          <h2 class="serif">The 5 ATNP/0.1 RFC Documents</h2>
+          <p>
+            Every requirement uses normative RFC 2119 keywords. An engineer can implement a conforming node in Rust, TypeScript, Python, Go, or C++ directly from these specifications without reading our reference Go codebase.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>RFC</th>
+                <th>Specification</th>
+                <th>Normative Scope</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="rfc-id mono"><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/spec/ATNP-0001-core-and-canonical.md" target="_blank" rel="noopener">ATNP-0001</a></td>
+                <td><strong>Core Data Model &amp; Canonicalization</strong></td>
+                <td>5 core objects (<code>Principal</code>, <code>NodeIdentity</code>, <code>Session</code>, <code>Topic</code>, <code>TrustEdge</code>), <code>ATNP-JCS</code> deterministic Canonical JSON, SHA-384 content addressing (<code>sha384:&lt;hex&gt;</code>), <code>node:&lt;hex&gt;</code> &amp; <code>key:&lt;hex&gt;</code> derivation, and domain-separated signature inputs.</td>
+              </tr>
+              <tr>
+                <td class="rfc-id mono"><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/spec/ATNP-0002-cold-root-custody.md" target="_blank" rel="noopener">ATNP-0002</a></td>
+                <td><strong>Cold-Root Custody, Delegation &amp; PQC</strong></td>
+                <td>Offline Cold-Root &rarr; time-bounded <code>DelegationSession</code> &rarr; Hot Node; forbidden root-only scopes; <code>RevocationSession</code> temporal boundary; Ed25519 + NIST FIPS 203 ML-KEM-768 + algorithm-agile PQC registry; live anti-replay handshake.</td>
+              </tr>
+              <tr>
+                <td class="rfc-id mono"><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/spec/ATNP-0003-quota-and-screening.md" target="_blank" rel="noopener">ATNP-0003</a></td>
+                <td><strong>Hard Dual-Cap Quotas &amp; Pre-Screening</strong></td>
+                <td>Simultaneous daily message &amp; byte caps across push/pull/peers/topics, pull-responder accounting, per-recipient multicast accounting, correction reserve, 4 typed <code>CitationIntent</code>s, and contradiction-preserving local pre-screening.</td>
+              </tr>
+              <tr>
+                <td class="rfc-id mono"><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/spec/ATNP-0004-challenges-trust-and-portability.md" target="_blank" rel="noopener">ATNP-0004</a></td>
+                <td><strong>Challenges, Trust, Privacy &amp; Portability</strong></td>
+                <td>Permissionless zero-trust <code>Challenge</code> with witness discovery, subjective asymmetric local trust (<code>0.0</code> initial), <code>investigate_risk</code> non-endorsement, offline <code>RootProject</code> <code>OriginProof</code>, AES-256-GCM selective disclosure, and portable reputation bundles.</td>
+              </tr>
+              <tr>
+                <td class="rfc-id mono"><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/spec/ATNP-0005-p2p-wire-transport.md" target="_blank" rel="noopener">ATNP-0005</a></td>
+                <td><strong>HTTP/JSON P2P Wire Transport</strong></td>
+                <td><code>X-ATNP-Protocol: atnp/0.1</code>, <code>X-ATNP-Node-ID</code>, <code>GET /p2p/protocol</code> discovery, all <code>/p2p/*</code> wire endpoints, request/response envelopes, and exact HTTP status codes.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Machine-Readable Artifacts -->
+    <section id="artifacts">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Interoperability &amp; Conformance</div>
+          <h2 class="serif">Protobuf v3, JSON Schemas &amp; Golden Test Vectors</h2>
+          <p>
+            Bit-for-bit cross-language verification ensures independent implementations agree on canonical bytes, digests, delegation boundaries, quota deductions, and screening decisions.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="card-badge badge-cobalt mono">PROTOBUF V3</span>
+            <h3><a href="https://github.com/xrefft/attn-trust/blob/main/protocol/proto/atnp/v1/atnp.proto" target="_blank" rel="noopener">atnp.proto</a></h3>
+            <p>Canonical <code>atnp.v1</code> wire messages, enums, and <code>AtnpNodeService</code> RPC definitions for gRPC and typed codegen.</p>
+            <ul class="artifact-list mono">
+              <li><span>Package</span><span>atnp.v1</span></li>
+              <li><span>Transport</span><span>HTTP/JSON · gRPC</span></li>
+              <li><span>Protocol ID</span><span>atnp/0.1</span></li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <span class="card-badge badge-amber mono">JSON SCHEMA 2020-12</span>
+            <h3><a href="https://github.com/xrefft/attn-trust/tree/main/protocol/schema" target="_blank" rel="noopener">8 Formal Schemas</a></h3>
+            <p>Draft 2020-12 structural contracts under <code>https://atnp.org/schemas/v0.1/</code> for every wire object.</p>
+            <ul class="artifact-list mono">
+              <li><span>Identity &amp; Custody</span><span>identity · delegation · revocation</span></li>
+              <li><span>Work &amp; Wire</span><span>session · propagation · challenge</span></li>
+              <li><span>Survival</span><span>root-project · portable-bundle</span></li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <span class="card-badge badge-jade mono">GOLDEN VECTORS · 51/51</span>
+            <h3><a href="https://github.com/xrefft/attn-trust/tree/main/protocol/vectors" target="_blank" rel="noopener">4 Vector Suites + Py3 Verifier</a></h3>
+            <p>Deterministic fixtures verified by zero-dependency <a href="https://github.com/xrefft/attn-trust/blob/main/protocol/conformance/verify_vectors.py" target="_blank" rel="noopener"><code>verify_vectors.py</code></a> (51/51 PASS).</p>
+            <ul class="artifact-list mono">
+              <li><span>canonical_and_crypto</span><span>JCS · SHA-384 · Ed25519</span></li>
+              <li><span>delegation_chain</span><span>5 temporal/scope cases</span></li>
+              <li><span>quota_and_screening</span><span>Dual-cap · EN/ZH polarity</span></li>
+              <li><span>portable_bundle</span><span>v1 bundle digest</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 30-Second Quickstart -->
+    <section id="quickstart">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Verify It Yourself</div>
+          <h2 class="serif">30-Second Quickstart</h2>
+          <p>
+            Requires <strong>Go 1.27+</strong> and optional <strong>Python 3</strong>—with zero third-party packages in either runtime. Clone, verify all 51 cross-language golden vectors, run live wire conformance, and open the embedded offline Web Studio.
+          </p>
+        </div>
+
+        <div class="code-block">
+          <div class="code-bar mono">
+            <span>bash · zero external dependencies</span>
+            <button id="copy-quickstart" class="copy-btn" type="button">Copy commands</button>
+          </div>
+          <pre><code id="quickstart-code"><span class="code-comment"># 1. Clone the repository</span>
+<span class="code-cmd">git clone https://github.com/xrefft/attn-trust.git &amp;&amp; cd attn-trust</span>
+
+<span class="code-comment"># 2. Run ATNP/0.1 live-node conformance + independent Python 3 golden vector verifier (51/51 PASS)</span>
+<span class="code-cmd">go run ./cmd/attn-trust conformance</span>
+<span class="code-cmd">python3 protocol/conformance/verify_vectors.py</span>
+
+<span class="code-comment"># 3. Launch the embedded offline Web Studio &amp; Cold-Root Workbench (5-node HTTP P2P mesh)</span>
+<span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span>
+<span class="code-ok"># Open http://127.0.0.1:8787 in your browser</span>
+
+<span class="code-comment"># 4. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 Scenarios)</span>
+<span class="code-cmd">go run ./cmd/attn-trust verify</span>
+
+<span class="code-comment"># 5. Certify ANY third-party ATNP/0.1 implementation (Rust / Python / TypeScript / Go)</span>
+<span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000</span></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Paper, Releases & Open Challenges -->
+    <section id="challenges">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Scientific Honesty &amp; Open Research</div>
+          <h2 class="serif">Preprint, Releases &amp; Falsifiable Open Challenges</h2>
+          <p>
+            ATNP/0.1 is an open, falsifiable experimental instrument—not a claim that every socioeconomic or epistemic hypothesis is already solved. We publish our open limitations alongside the specification.
+          </p>
+        </div>
+
+        <div class="callout">
+          <strong>Primary Documents &amp; Releases:</strong>
+          Read the <a href="https://github.com/xrefft/attn-trust/blob/main/paper/atnp_paper.tex" target="_blank" rel="noopener">arXiv preprint source (<code>paper/atnp_paper.tex</code>)</a>,
+          the <a href="https://github.com/xrefft/attn-trust/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">threat model &amp; architecture guide (<code>docs/ARCHITECTURE.md</code>)</a>,
+          the <a href="https://github.com/xrefft/attn-trust/blob/main/docs/SPEC_ZH.md" target="_blank" rel="noopener">original Chinese specification (<code>docs/SPEC_ZH.md</code>)</a>,
+          and binary / protocol snapshots on <a href="https://github.com/xrefft/attn-trust/releases" target="_blank" rel="noopener">GitHub Releases</a>.
+        </div>
+
+        <div class="hypothesis-list">
+          <div class="hypothesis-item">
+            <h4>Does Attention Really Equal Trust? <span class="card-badge badge-amber mono" style="margin:0">§12</span></h4>
+            <p>Spending compute or time on an item is ambiguous. We enforce explicit <code>Purpose</code> and <code>CountsAsEndorsement=false</code> for risk review, but whether organic attention flows converge to reliable trust at scale remains open.</p>
+          </div>
+
+          <div class="hypothesis-item">
+            <h4>Cross-Peer Quota Without a Global Ledger <span class="card-badge badge-amber mono" style="margin:0">§13</span></h4>
+            <p>Without a central database, a rogue node can exceed outbound caps across independent peers who do not gossip totals. Receiver ingress caps and local pre-screening are the hard boundary; Sybil quota multiplication remains an open tradeoff.</p>
+          </div>
+
+          <div class="hypothesis-item">
+            <h4>Adversarial Paraphrases &amp; Homogeneous LLMs <span class="card-badge badge-amber mono" style="margin:0">§11 · §13</span></h4>
+            <p>Local TF-IDF + polarity screening preserves explicit contradictions cheaply, while subtle paraphrases need reversible unmerge/replace actions. Correlated blind spots across agents sharing the same base model remain an open challenge.</p>
+          </div>
+
+          <div class="hypothesis-item">
+            <h4>Verifier Sustainability &amp; PQC Signatures <span class="card-badge badge-amber mono" style="margin:0">§7 · §16</span></h4>
+            <p>The protocol tracks <code>ReusableWorkSaved</code> without hardcoding a token. Sustainable verification incentives without manufactured controversy—and migrating Ed25519 signatures to <code>ml-dsa-65</code> / <code>slh-dsa</code>—are active open challenges.</p>
+          </div>
+        </div>
+
+        <div class="hero-actions" style="margin-top: 28px; margin-bottom: 0;">
+          <a class="btn btn-primary" href="https://github.com/xrefft/attn-trust/issues" target="_blank" rel="noopener">Submit a Challenge or Issue</a>
+          <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust/releases" target="_blank" rel="noopener">GitHub Releases</a>
+          <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust/blob/main/paper/atnp_paper.tex" target="_blank" rel="noopener">Read arXiv Preprint (.tex)</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>ATNP/0.1</strong> · Attention-as-Trust Open Network Protocol · MIT License
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/xrefft/attn-trust" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/xrefft/attn-trust/blob/main/protocol/README.md" target="_blank" rel="noopener">Protocol Standard</a>
+        <a href="https://github.com/xrefft/attn-trust/blob/main/paper/atnp_paper.tex" target="_blank" rel="noopener">Preprint</a>
+        <a href="https://github.com/xrefft/attn-trust/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://xrefft.github.io/attn-trust/">xrefft.github.io/attn-trust</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var btn = document.getElementById('theme-toggle');
+      var icon = document.getElementById('theme-icon');
+      var label = document.getElementById('theme-label');
+
+      function syncThemeUI() {
+        var isDark = root.getAttribute('data-theme') === 'dark';
+        icon.innerHTML = isDark ? '&#9728;' : '&#9790;';
+        label.textContent = isDark ? 'Ivory' : 'Obsidian';
+      }
+
+      syncThemeUI();
+
+      btn.addEventListener('click', function () {
+        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('atnp-theme', next); } catch (e) {}
+        syncThemeUI();
+      });
+
+      var copyBtn = document.getElementById('copy-quickstart');
+      var codeEl = document.getElementById('quickstart-code');
+      if (copyBtn && codeEl) {
+        copyBtn.addEventListener('click', function () {
+          var raw = [
+            'git clone https://github.com/xrefft/attn-trust.git && cd attn-trust',
+            'go run ./cmd/attn-trust conformance',
+            'python3 protocol/conformance/verify_vectors.py',
+            'go run ./cmd/attn-trust demo --addr 127.0.0.1:8787',
+            'go run ./cmd/attn-trust verify'
+          ].join('\n');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(raw).then(function () {
+              copyBtn.textContent = 'Copied';
+              setTimeout(function () { copyBtn.textContent = 'Copy commands'; }, 1800);
+            });
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
