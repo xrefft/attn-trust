@@ -1,0 +1,36 @@
+{
+  "title": "Attention Is Trust: ATNP/0.1 -- Open Protocol Standard, Reference Node, and Cross-Language Conformance Suite",
+  "description": "ATNP/0.1 (Attention-as-Trust Network Protocol) is an open, language-agnostic peer-to-peer protocol for decentralized goodwill, verifiable work history, permissionless adversarial challenges, and bounded attention allocation for autonomous agents -- with zero central database and zero global trust score. Includes RFC 2119 specifications (ATNP-0001..0005), Protocol Buffers v3 (atnp.proto), eight Draft 2020-12 JSON Schemas, deterministic golden test vectors, a zero-dependency Python 3 cross-language verifier (51/51 pass), a zero-dependency Go 1.27 reference node with Cold-Root -> DelegationSession -> Hot Node custody and NIST FIPS 203 ML-KEM-768, an offline Sovereign Node Workbench, and the arXiv-ready LaTeX preprint.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Xiao, Nan",
+      "affiliation": "Independent Researcher"
+    }
+  ],
+  "keywords": [
+    "ATNP",
+    "Attention is Trust",
+    "decentralized trust",
+    "autonomous agents",
+    "peer-to-peer protocol",
+    "post-quantum cryptography",
+    "ML-KEM-768",
+    "Ed25519",
+    "cold-root delegation",
+    "open standard"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://xrefft.github.io/attn-trust/",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/xrefft/attn-trust",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

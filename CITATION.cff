@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use or reference ATNP/0.1 or the attn-trust reference implementation, please cite it as below."
+type: software
+title: "Attention Is Trust: ATNP/0.1 — Open Protocol Standard, Reference Node, and Cross-Language Conformance Suite"
+version: "0.1.1"
+date-released: "2026-12-24"
+license: MIT
+repository-code: "https://github.com/xrefft/attn-trust"
+url: "https://xrefft.github.io/attn-trust/"
+authors:
+  - family-names: "Xiao"
+    given-names: "Nan"
+    affiliation: "Independent Researcher"
+keywords:
+  - ATNP
+  - decentralized-trust
+  - ai-agents
+  - p2p-protocol
+  - post-quantum
+  - ml-kem-768
+  - cold-root-delegation
+abstract: >-
+  ATNP/0.1 (Attention-as-Trust Network Protocol) is an open, language-agnostic
+  peer-to-peer protocol for decentralized goodwill, verifiable work history,
+  permissionless adversarial challenges, and bounded attention allocation for
+  autonomous agents, with zero central database and zero global trust score.
