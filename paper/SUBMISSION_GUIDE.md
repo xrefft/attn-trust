@@ -13,7 +13,7 @@ This guide provides exact, step-by-step instructions for submitting the **ATNP/0
 - **Title:**
   `Attention Is Trust: ATNP/0.1 — A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents`
 - **Authors:**
-  `Attention-as-Trust Contributors` *(replace or expand with individual author names as desired before submission)*
+  `NanXiao`
 - **Comments:**
   `9 pages, 4 tables. Reference Go 1.27 implementation, RFC specifications (ATNP-0001..0005), Protobuf v3, JSON Schemas, golden test vectors, and zero-dependency Python 3 conformance verifier available at https://github.com/xrefft/attn-trust (MIT License).`
 - **License:**
@@ -69,5 +69,5 @@ The submission archive `paper/atnp-v0.1.0-arxiv-source.tar.gz` contains:
 - [x] All verified metrics match the repository (`10` Go 1.27 packages passing `-race`, `8` real HTTP scenarios, `7/7` live conformance checks, `15/15` golden vectors, `51/51` Python 3 cross-language checks).
 - [x] Honest limitations and falsifiable open hypotheses clearly documented in Section 8.
 - [x] Artifact availability links to `https://github.com/xrefft/attn-trust` (MIT License).
-- [ ] Replace `Attention-as-Trust Contributors` with final legal/preferred author list if submitting under personal names.
-- [ ] Run `pdflatex` + `bibtex` (or Overleaf) to visually inspect the rendered PDF and bundle `atnp_paper.bbl` if required by AutoTeX.
+- [x] Author set to `NanXiao` in `atnp_paper.tex` (`\author` and `pdfauthor`).
+- [x] Pre-generated `atnp_paper.bbl` bundled inside `atnp-v0.1.0-arxiv-source.tar.gz` for arXiv AutoTeX first-try compilation.
