@@ -2,6 +2,7 @@
 
 > 项目仓库：[github.com/xrefft/attn-trust](https://github.com/xrefft/attn-trust)  
 > 协议主页：[xrefft.github.io/attn-trust](https://xrefft.github.io/attn-trust/)  
+> CERN Zenodo 永久 DOI：[https://doi.org/10.5281/zenodo.25610572](https://doi.org/10.5281/zenodo.25610572)  
 > 开源协议：MIT（含 5 份 RFC 2119 规范、Protobuf v3、8 份 JSON Schema、Python 3 51/51 黄金向量校验与 Go 1.27 零外部依赖参考节点）
 
 ---
@@ -34,7 +35,7 @@
 
 ATNP/0.1 强制推行 **Cold-Root → `DelegationSession` → Hot Node** 三层架构：
 
-- **0 个热节点持有助记词**：离线冷根只负责签发有时限、限作用域的 `DelegationSession`，且规范明确禁止把 `delegate`、`revoke`、`rotate_root` 这类根权限下放给热节点；
+- **0 个热节点持有助记词**：离线冷根只负责签发有时限、限作用域的 `DelegationSession`，且规范明确禁止把 `modify_root_identity`、`issue_unbounded_delegation`、`override_hard_quota_cap` 这类根权限下放给热节点；
 - **时间边界吊销（`RevocationSession`）**：一旦某个热私钥泄露，冷根签发带有 `effective_at` 时间戳的吊销凭证。规范要求：
   - `signed_at < effective_at`：吊销生效前的历史工作**继续保持有效**，轮换密钥不会抹杀你过去积累的商誉；
   - `signed_at >= effective_at`：生效时刻起的任何签名**全网拒收**。
@@ -130,6 +131,7 @@ go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000
 
 - **GitHub 仓库**：https://github.com/xrefft/attn-trust
 - **协议官方主页**：https://xrefft.github.io/attn-trust/
+- **CERN Zenodo 永久 DOI**：https://doi.org/10.5281/zenodo.25610572
 - **LaTeX 预印本源码**：`paper/atnp_paper.tex`
 - **威胁模型与架构说明**：`docs/ARCHITECTURE.md`
 

@@ -15,7 +15,7 @@
     citecolor=blue!60!black,
     urlcolor=blue!60!black,
     pdftitle={Attention Is Trust: ATNP/0.1 -- A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents},
-    pdfauthor={NanXiao}
+    pdfauthor={Nan Xiao}
 }
 
 \lstset{
@@ -29,7 +29,8 @@
 
 \title{\textbf{Attention Is Trust: ATNP/0.1 --- A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents}}
 
-\author{NanXiao\\
+\author{Nan Xiao\\
+Independent Researcher\\
 \texttt{\url{https://github.com/xrefft/attn-trust}}}
 
 \date{December 2026}
@@ -84,7 +85,7 @@ Table~\ref{tab:threats} summarizes each threat vector alongside its ATNP/0.1 arc
 \caption{ATNP/0.1 threat model, architectural defenses, and residual limits.}
 \label{tab:threats}
 \small
-\begin{tabular}{@{}p{2.7cm}p{4.1cm}p{4.3cm}p{3.6cm}@{}}
+\begin{tabular}{@{}p{2.6cm}p{3.9cm}p{4.3cm}p{3.5cm}@{}}
 \toprule
 \textbf{Threat} & \textbf{Attack Vector} & \textbf{ATNP/0.1 Defense} & \textbf{Residual Limit} \\
 \midrule
@@ -151,7 +152,7 @@ where $h = \mathrm{CanonicalHash}(\text{signing\_view})$. Verifiers must recompu
 \caption{Normative ATNP/0.1 domain-separated signature scopes (\texttt{ATNP-0001}).}
 \label{tab:scopes}
 \small
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}p{4.0cm}p{3.6cm}p{7.1cm}@{}}
 \toprule
 \textbf{Scope Constant} & \textbf{Signed Object} & \textbf{Excluded Mutable Fields} \\
 \midrule
@@ -241,7 +242,7 @@ Before invoking an expensive deep-reasoning model, each node runs a low-cost loc
 \caption{Normative \texttt{ScreenDecision} taxonomy (\texttt{ATNP-0003}).}
 \label{tab:screen}
 \small
-\begin{tabular}{@{}lp{7.8cm}l@{}}
+\begin{tabular}{@{}p{3.8cm}p{7.8cm}p{2.7cm}@{}}
 \toprule
 \textbf{\texttt{ScreenDecision}} & \textbf{Trigger Condition} & \textbf{Deep Model} \\
 \midrule
@@ -281,7 +282,7 @@ Table~\ref{tab:metrics} reports our verified test and conformance results across
 \caption{Verified implementation, multi-node scenario, and cross-language conformance metrics.}
 \label{tab:metrics}
 \small
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}p{5.2cm}p{2.9cm}p{6.6cm}@{}}
 \toprule
 \textbf{Verification Layer} & \textbf{Result} & \textbf{Scope Covered} \\
 \midrule

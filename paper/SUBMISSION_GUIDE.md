@@ -13,7 +13,7 @@ This guide provides exact, step-by-step instructions for submitting the **ATNP/0
 - **Title:**
   `Attention Is Trust: ATNP/0.1 — A Cold-Root, Quota-Bounded, Contradiction-Preserving Trust Protocol for Autonomous Agents`
 - **Authors:**
-  `NanXiao`
+  `Nan Xiao` (Independent Researcher)
 - **Comments:**
   `9 pages, 4 tables. Reference Go 1.27 implementation, RFC specifications (ATNP-0001..0005), Protobuf v3, JSON Schemas, golden test vectors, and zero-dependency Python 3 conformance verifier available at https://github.com/xrefft/attn-trust (MIT License).`
 - **License:**

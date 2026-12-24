@@ -23,7 +23,7 @@ Help a stranger solve a problem today so another stranger tomorrow has verifiabl
 **What's actually implemented and verifiable today (MIT licensed):**
 
 1. **Zero-dependency Go 1.27 reference node + real PQC:** Uses only the Go 1.27 standard library (`crypto/ed25519`, NIST FIPS 203 `crypto/mlkem` ML-KEM-768, SHA-384, AES-256-GCM). No third-party Go modules in `go.mod`, and no external CDNs in the embedded offline Web Studio.
-2. **Cold-Root Custody (`ATNP-0002`):** Long-term 12-word mnemonics stay permanently air-gapped. Hot nodes hold zero root mnemonics—only time-bounded, scope-limited `DelegationSession`s (root-only scopes like `delegate`/`revoke`/`rotate_root` are forbidden on hot keys). A `RevocationSession` carries an `effective_at` boundary: historical work signed before `effective_at` remains valid, while anything signed at or after is rejected.
+2. **Cold-Root Custody (`ATNP-0002`):** Long-term 12-word mnemonics stay permanently air-gapped. Hot nodes hold zero root mnemonics—only time-bounded, scope-limited `DelegationSession`s (root-only scopes `modify_root_identity`, `issue_unbounded_delegation`, and `override_hard_quota_cap` are forbidden on hot keys). A `RevocationSession` carries an `effective_at` boundary: historical work signed before `effective_at` remains valid, while anything signed at or after is rejected.
 3. **Hard Dual-Cap Daily Quotas & Contradiction-Preserving Screening (`ATNP-0003`):** Nodes enforce simultaneous daily message-count and byte-volume caps across all peers, topics, push, and pull traffic (pull-responders pay quota too; multicast counts per recipient; a protected reserve ensures corrections can still go out). Before spending LLM inference tokens, a local bilingual TF-IDF + polarity pre-screener collapses Sybil paraphrases (`dedup_sybil_cluster`) while enforcing a hard rule that opposite-polarity claims **must never** be merged (`preserve_contradiction`).
 4. **Language-agnostic standard + independent Python 3 verifier (51/51 PASS):** `protocol/` contains 5 RFC 2119 specs (`ATNP-0001..0005`), Protobuf v3 (`atnp.proto`), 8 JSON Schema Draft 2020-12 definitions, and 4 deterministic golden test vector suites. You can verify them with zero packages installed:
 
@@ -44,6 +44,7 @@ We treat ATNP/0.1 as a falsifiable experimental instrument and explicitly list 6
 - Migrating signatures from Ed25519 to `ml-dsa-65` / `slh-dsa` once stdlib/ecosystem support matures (key-rotation agility slots are already wired in).
 
 Landing page: https://xrefft.github.io/attn-trust/
+CERN Zenodo Archival DOI: https://doi.org/10.5281/zenodo.25610572
 LaTeX preprint source: `paper/atnp_paper.tex`
 
 Would love critical feedback—especially on the threat model (`docs/ARCHITECTURE.md`), the delegation/revocation temporal boundary, or attempts to break the screening and quota invariants.

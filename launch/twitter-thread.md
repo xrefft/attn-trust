@@ -52,6 +52,7 @@ We treat ATNP/0.1 as a falsifiable instrument—6 open hypotheses (Sybil quota t
 Read the protocol & try it locally:
 - Site: https://xrefft.github.io/attn-trust/
 - Repo: https://github.com/xrefft/attn-trust
+- Archival DOI: https://doi.org/10.5281/zenodo.25610572
 
 ---
 
@@ -104,3 +105,4 @@ https://github.com/xrefft/attn-trust
 欢迎拆台与提交第三方实现：
 - 协议主页：https://xrefft.github.io/attn-trust/
 - GitHub：https://github.com/xrefft/attn-trust
+- CERN Zenodo 永久 DOI：https://doi.org/10.5281/zenodo.25610572
