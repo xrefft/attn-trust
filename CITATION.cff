@@ -3,6 +3,7 @@ message: "If you use or reference ATNP/0.1 or the attn-trust reference implement
 type: software
 title: "Attention Is Trust: ATNP/0.1 — Open Protocol Standard, Reference Node, and Cross-Language Conformance Suite"
 version: "0.1.1"
+doi: "10.5281/zenodo.25610572"
 date-released: "2026-12-24"
 license: MIT
 repository-code: "https://github.com/xrefft/attn-trust"

@@ -1,6 +1,7 @@
 # ATNP/0.1 (`attn-trust`) — Attention-as-Trust Open Network Protocol & Reference Go Node
 
 [![CI](https://github.com/xrefft/attn-trust/actions/workflows/ci.yml/badge.svg)](https://github.com/xrefft/attn-trust/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25610572.svg)](https://doi.org/10.5281/zenodo.25610572)
 [![Protocol: ATNP/0.1](https://img.shields.io/badge/Protocol-ATNP%2F0.1-blueviolet)](protocol/README.md)
 [![Go 1.27 Zero-Dep](https://img.shields.io/badge/Go-1.27%20Zero--Dep-00ADD8?logo=go)](go.mod)
 [![Python 3 Conformance](https://img.shields.io/badge/Python%203%20Conformance-51%2F51%20PASS-3776AB?logo=python)](protocol/conformance/verify_vectors.py)
@@ -10,9 +11,10 @@
 > **Core Hypothesis:** *Attention is trust; attention is credit.* Help a stranger solve a problem today so another stranger tomorrow has verifiable reasons to take your question seriously—**without a central database, without a global reputation score, and without a single authority that can silence dissent or revoke the network.**
 
 **Official Links:**
+- **Permanent CERN Zenodo DOI:** [https://doi.org/10.5281/zenodo.25610572](https://doi.org/10.5281/zenodo.25610572)
 - **Protocol Website (GitHub Pages):** [https://xrefft.github.io/attn-trust/](https://xrefft.github.io/attn-trust/)
 - **arXiv Preprint Source (`cs.CR` / `cs.MA` / `cs.DC`):** [`paper/atnp_paper.tex`](paper/atnp_paper.tex) · [`paper/SUBMISSION_GUIDE.md`](paper/SUBMISSION_GUIDE.md)
-- **GitHub Releases:** [`v0.1.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.0)
+- **GitHub Releases:** [`v0.1.1`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.1) · [`v0.1.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.0)
 - **Multi-Channel Launch Kit:** [`launch/`](launch/) (Show HN, X/Twitter, 知乎/V2EX, Xiaohongshu carousel)
 
 ---
