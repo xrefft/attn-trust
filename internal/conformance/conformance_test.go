@@ -2,11 +2,15 @@ package conformance
 
 import (
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/xrefft/attn-trust/internal/crypto"
+	"github.com/xrefft/attn-trust/internal/model"
 	"github.com/xrefft/attn-trust/internal/node"
 )
 
@@ -95,5 +99,42 @@ func TestProtocolHeadersOnAllP2PResponses(t *testing.T) {
 		if got := resp.Header.Get("X-ATNP-Node-ID"); got != n.ID() {
 			t.Errorf("GET %s: X-ATNP-Node-ID = %q, want %q", ep, got, n.ID())
 		}
+	}
+}
+
+func TestGenesisRootProjectOfflineVerification(t *testing.T) {
+	genesisPath := filepath.Join("..", "..", "protocol", "genesis", "atnp-genesis-v0.1.json")
+	raw, err := os.ReadFile(genesisPath)
+	if err != nil {
+		t.Fatalf("read genesis artifact: %v", err)
+	}
+	var artifact struct {
+		Protocol              string             `json:"protocol"`
+		GenesisID             string             `json:"genesis_id"`
+		FounderPublicIdentity model.NodeIdentity `json:"founder_public_identity"`
+		RootProject           model.RootProject  `json:"root_project"`
+	}
+	if err := json.Unmarshal(raw, &artifact); err != nil {
+		t.Fatalf("unmarshal genesis artifact: %v", err)
+	}
+	if artifact.Protocol != "atnp/0.1" || artifact.GenesisID != "atnp-genesis-v0.1" {
+		t.Fatalf("unexpected genesis header: protocol=%q id=%q", artifact.Protocol, artifact.GenesisID)
+	}
+	if len(artifact.RootProject.OpenQuestions) != 7 {
+		t.Fatalf("expected 7 genesis open questions, got %d", len(artifact.RootProject.OpenQuestions))
+	}
+	if len(artifact.FounderPublicIdentity.Keys) == 0 {
+		t.Fatalf("genesis founder identity has no public keys")
+	}
+	pubBytes, err := hex.DecodeString(artifact.FounderPublicIdentity.Keys[0].PublicKey)
+	if err != nil {
+		t.Fatalf("decode founder public key: %v", err)
+	}
+	if got := crypto.DeriveNodeID(pubBytes); got != artifact.RootProject.FounderNodeID {
+		t.Fatalf("founder node_id mismatch: derived=%s got=%s", got, artifact.RootProject.FounderNodeID)
+	}
+	res, err := crypto.VerifyRootProjectOrigin(artifact.FounderPublicIdentity, artifact.RootProject)
+	if err != nil || !res.Valid {
+		t.Fatalf("offline genesis OriginProof verification failed: res=%+v err=%v", res, err)
 	}
 }

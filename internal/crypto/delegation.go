@@ -107,6 +107,144 @@ func DeriveRootSignerFromMnemonic(phrase, passphrase string) (*RootSigner, error
 	}, nil
 }
 
+// DeriveRootSignerFromPhrase deterministically derives an ephemeral offline
+// Cold Root Ed25519 signer from any UTF-8 recovery phrase (including non-ASCII
+// / CJK word lists) plus optional passphrase. Whitespace is normalized by
+// splitting on Unicode whitespace and joining with a single ASCII space so line
+// wraps never alter the derived RootNodeID.
+func DeriveRootSignerFromPhrase(phrase, passphrase string) (*RootSigner, error) {
+	fields := strings.Fields(phrase)
+	if len(fields) == 0 {
+		return nil, ErrInvalidMnemonic
+	}
+	canonicalPhrase := strings.Join(fields, " ")
+	salt := []byte("attn-trust:phrase:v1:" + passphrase)
+	edSeed := pbkdf2HMACSHA384([]byte(canonicalPhrase), salt, "ed25519-signing-seed-v1", mnemonicKDFRounds, ed25519.SeedSize)
+
+	privKey := ed25519.NewKeyFromSeed(edSeed)
+	pubKey := privKey.Public().(ed25519.PublicKey)
+
+	for i := range edSeed {
+		edSeed[i] = 0
+	}
+	pubCopy := append([]byte(nil), pubKey...)
+	privCopy := append([]byte(nil), privKey...)
+	for i := range privKey {
+		privKey[i] = 0
+	}
+
+	return &RootSigner{
+		RootNodeID:       DeriveNodeID(pubCopy),
+		RootKeyID:        DeriveKeyID(model.AlgEd25519, pubCopy),
+		RootPublicKey:    pubCopy,
+		RootPublicKeyHex: hex.EncodeToString(pubCopy),
+		privateKey:       privCopy,
+	}, nil
+}
+
+// PublicIdentity returns a purely public NodeIdentity anchor for this Cold Root
+// (never exposing any private key or recovery phrase).
+func (rs *RootSigner) PublicIdentity(pseudonym string) model.NodeIdentity {
+	now := time.Now().UTC()
+	return model.NodeIdentity{
+		NodeID:      rs.RootNodeID,
+		Pseudonym:   pseudonym,
+		ActiveKeyID: rs.RootKeyID,
+		Keys: []model.KeyRecord{
+			{
+				KeyID:     rs.RootKeyID,
+				Algorithm: model.AlgEd25519,
+				Purpose:   model.KeyPurposeSigning,
+				PublicKey: rs.RootPublicKeyHex,
+				CreatedAt: now,
+			},
+		},
+		CreatedAt: now,
+	}
+}
+
+// SignRootProjectOrigin signs a RootProject's OriginProof directly with the
+// offline Cold Root key (e.g., for minting a Genesis RootProject #0). The
+// resulting OriginProof verifies identically via VerifyRootProjectOrigin.
+func (rs *RootSigner) SignRootProjectOrigin(proj *model.RootProject) (model.OriginProof, error) {
+	if rs == nil || proj == nil {
+		return model.OriginProof{}, errors.New("crypto: nil root signer or root project")
+	}
+	rs.mu.Lock()
+	if rs.wiped || len(rs.privateKey) != ed25519.PrivateKeySize {
+		rs.mu.Unlock()
+		return model.OriginProof{}, ErrRootSignerWiped
+	}
+	privCopy := append([]byte(nil), rs.privateKey...)
+	rs.mu.Unlock()
+	defer func() {
+		for i := range privCopy {
+			privCopy[i] = 0
+		}
+	}()
+
+	proj.FounderNodeID = rs.RootNodeID
+	createdAt := proj.CreatedAt.UTC()
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+		proj.CreatedAt = createdAt
+	}
+	contentHash, err := CanonicalHash(rootProjectOriginContent{
+		ProjectID:       proj.ProjectID,
+		OriginSessionID: proj.OriginSessionID,
+		FounderNodeID:   proj.FounderNodeID,
+		Title:           proj.Title,
+		Vision:          proj.Vision,
+		CreatedAt:       createdAt,
+		OpenQuestions:   proj.OpenQuestions,
+	})
+	if err != nil {
+		return model.OriginProof{}, err
+	}
+	notice := proj.OriginProof.NoGlobalAuthorityNotice
+	if notice == "" {
+		notice = defaultNoGlobalAuthorityNotice
+	}
+	view := originProofSigningView{
+		ProjectID:               proj.ProjectID,
+		OriginSessionID:         proj.OriginSessionID,
+		FounderNodeID:           proj.FounderNodeID,
+		KeyID:                   rs.RootKeyID,
+		Algorithm:               model.AlgEd25519,
+		ContentHash:             contentHash,
+		CreatedAt:               createdAt,
+		NoGlobalAuthorityNotice: notice,
+	}
+	viewHash, err := CanonicalHash(view)
+	if err != nil {
+		return model.OriginProof{}, err
+	}
+	sigInput := signingInput(ScopeRootProjectOrigin, viewHash)
+	rawSig := ed25519.Sign(ed25519.PrivateKey(privCopy), sigInput)
+	sig := model.Signature{
+		SignerNodeID: rs.RootNodeID,
+		KeyID:        rs.RootKeyID,
+		Algorithm:    model.AlgEd25519,
+		Scope:        ScopeRootProjectOrigin,
+		PayloadHash:  viewHash,
+		Value:        base64.StdEncoding.EncodeToString(rawSig),
+		SignedAt:     createdAt,
+	}
+	proof := model.OriginProof{
+		ProjectID:               proj.ProjectID,
+		OriginSessionID:         proj.OriginSessionID,
+		FounderNodeID:           proj.FounderNodeID,
+		KeyID:                   rs.RootKeyID,
+		Algorithm:               model.AlgEd25519,
+		ContentHash:             contentHash,
+		CreatedAt:               createdAt,
+		Signature:               sig,
+		NoGlobalAuthorityNotice: notice,
+	}
+	proj.OriginProof = proof
+	return proof, nil
+}
+
 // GenerateOfflineRoot generates a fresh 12-word recovery mnemonic and its
 // corresponding ephemeral offline RootSigner for a one-shot root ceremony.
 func GenerateOfflineRoot() (mnemonic string, root *RootSigner, err error) {

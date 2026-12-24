@@ -11,6 +11,7 @@
 > **Core Hypothesis:** *Attention is trust; attention is credit.* Help a stranger solve a problem today so another stranger tomorrow has verifiable reasons to take your question seriously—**without a central database, without a global reputation score, and without a single authority that can silence dissent or revoke the network.**
 
 **Official Links:**
+- **ATNP/0.1 Genesis RootProject #0 (Offline-Verifiable Origin):** [`protocol/genesis/atnp-genesis-v0.1.json`](protocol/genesis/atnp-genesis-v0.1.json) (`node:b05928bfabe68263a1c27cdcea81daaf81ef11cea1aa5557` · `sha384:05ef5788dd8746ba...`)
 - **Permanent CERN Zenodo DOI:** [https://doi.org/10.5281/zenodo.25610572](https://doi.org/10.5281/zenodo.25610572)
 - **Protocol Website (GitHub Pages):** [https://xrefft.github.io/attn-trust/](https://xrefft.github.io/attn-trust/)
 - **arXiv Preprint Source (`cs.CR` / `cs.MA` / `cs.DC`):** [`paper/atnp_paper.tex`](paper/atnp_paper.tex) · [`paper/SUBMISSION_GUIDE.md`](paper/SUBMISSION_GUIDE.md)
