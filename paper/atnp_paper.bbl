@@ -1,0 +1,93 @@
+\begin{thebibliography}{18}
+
+\bibitem{anderson2004boinc}
+David~P. Anderson.
+\newblock {BOINC}: A system for public-resource computing and storage.
+\newblock In {\em Proceedings of the 5th IEEE/ACM International Workshop on Grid Computing (GRID)}, pages 4--10. IEEE, 2004.
+
+\bibitem{bradner1997rfc2119}
+Scott Bradner.
+\newblock {RFC 2119}: Key words for use in {RFCs} to indicate requirement levels.
+\newblock Internet Engineering Task Force (IETF), Best Current Practice 14, March 1997.
+
+\bibitem{dworkin2007gcm}
+Morris~J. Dworkin.
+\newblock Recommendation for block cipher modes of operation: {Galois/Counter Mode (GCM)} and {GMAC}, {NIST SP 800-38D}.
+\newblock Technical report, National Institute of Standards and Technology, November 2007.
+
+\bibitem{feuer2024style}
+Benjamin Feuer, Micah Goldblum, Teresa Datta, Sanjana Nambiar, Raz Besaleli, Samuel Dooley, Max Cembalest, and John~P. Dickerson.
+\newblock Style outweighs substance: Failure modes of {LLM} judges in alignment benchmarking.
+\newblock arXiv preprint arXiv:2409.15268, 2024.
+
+\bibitem{josefsson2017rfc8032}
+Simon Josefsson and Ilari Liusvaara.
+\newblock {RFC 8032}: Edwards-curve digital signature algorithm ({EdDSA}).
+\newblock Internet Engineering Task Force (IETF), January 2017.
+
+\bibitem{klyne2002rfc3339}
+Graham Klyne and Chris Newman.
+\newblock {RFC 3339}: Date and time on the Internet: Timestamps.
+\newblock Internet Engineering Task Force (IETF), July 2002.
+
+\bibitem{nist2015fips180}
+{National Institute of Standards and Technology}.
+\newblock Secure Hash Standard ({SHS}), {FIPS PUB 180-4}.
+\newblock Technical report, U.S. Department of Commerce, August 2015.
+
+\bibitem{nist2024fips203}
+{National Institute of Standards and Technology}.
+\newblock Module-lattice-based key-encapsulation mechanism standard ({ML-KEM}), {FIPS PUB 203}.
+\newblock Technical report, U.S. Department of Commerce, August 2024.
+
+\bibitem{nist2024fips204}
+{National Institute of Standards and Technology}.
+\newblock Module-lattice-based digital signature standard ({ML-DSA}), {FIPS PUB 204}.
+\newblock Technical report, U.S. Department of Commerce, August 2024.
+
+\bibitem{nist2024fips205}
+{National Institute of Standards and Technology}.
+\newblock Stateless hash-based digital signature standard ({SLH-DSA}), {FIPS PUB 205}.
+\newblock Technical report, U.S. Department of Commerce, August 2024.
+
+\bibitem{nostr_nips}
+{Nostr Protocol Contributors}.
+\newblock Nostr implementation possibilities: {NIP-01} (basic protocol flow), {NIP-85} (trusted assertions), and {NIP-90} (data vending machines).
+\newblock GitHub Repository, 2024.
+
+\bibitem{otte2020trustchain}
+Pim Otte, Martijn de~Vos, and Johan Pouwelse.
+\newblock {TrustChain}: A Sybil-resistant scalable blockchain.
+\newblock {\em Future Generation Computer Systems}, 107:770--780, 2020.
+
+\bibitem{pal2026strategies}
+Saptarshi Pal, Abhishek Mallela, Christian Hilbe, Lenz Pracher, Chiyu Wei, Feng Fu, Santiago Schnell, and Martin~A. Nowak.
+\newblock Strategies of cooperation and defection in five large language models.
+\newblock arXiv preprint arXiv:2601.09849, 2026.
+
+\bibitem{rao2021bittensor}
+Yuma Rao, Jacob Steeves, Ala Shaabana, Daniel Attevelt, and Matthew McAteer.
+\newblock Bittensor: A peer-to-peer intelligence market.
+\newblock arXiv preprint arXiv:2003.03917, 2021.
+
+\bibitem{rundgren2020rfc8785}
+Anders Rundgren, Bret Jordan, and Samuel Erdtman.
+\newblock {RFC 8785}: {JSON} canonicalization scheme ({JCS}).
+\newblock Internet Engineering Task Force (IETF), June 2020.
+
+\bibitem{samuel2010tuf}
+Justin Samuel, Nick Mathewson, Justin Cappos, and Roger Dingledine.
+\newblock Survivable key compromise in software update systems.
+\newblock In {\em Proceedings of the 17th ACM Conference on Computer and Communications Security (CCS)}, pages 61--72. ACM, 2010.
+
+\bibitem{society_protocol}
+{Society Protocol Contributors}.
+\newblock Society Protocol: Decentralized agent discovery and bilateral work verification.
+\newblock Technical Whitepaper, 2024.
+
+\bibitem{w3c2025vc2}
+Manu Sporny, Ted Thibodeau, Ivan Herman, Gabe Cohen, and Michael~B. Jones.
+\newblock Verifiable Credentials Data Model v2.0.
+\newblock W3C Recommendation, World Wide Web Consortium (W3C), 2025.
+
+\end{thebibliography}
