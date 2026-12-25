@@ -532,6 +532,29 @@ tr:last-child td {
 }
 
 /* Quickstart Terminal */
+.quickstart-step + .quickstart-step {
+  margin-top: 32px;
+}
+
+.quickstart-step h3 {
+  font-size: 20px;
+  color: var(--ink);
+  margin: 0 0 8px;
+}
+
+.quickstart-step p {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+#quickstart .callout {
+  overflow-wrap: anywhere;
+}
+
+#quickstart .callout p {
+  margin: 8px 0 0;
+}
+
 .code-block {
   position: relative;
   background: var(--code-bg);

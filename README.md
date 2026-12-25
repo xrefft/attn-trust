@@ -49,29 +49,47 @@ Run `go run ./cmd/attn-trust demo --addr 127.0.0.1:8787` to launch the bilingual
 
 ## 30-Second Quickstart
 
-Requires **Go 1.27+** (and optional Python 3 for independent cross-language vector verification — zero external packages in either):
+Requires **Go 1.27+** (optional Python 3 for independent cross-language vector verification, zero external packages in either). Clone the repository first:
 
 ```bash
-# 1. Run ATNP/0.1 live-node + golden-vector conformance suite
-go run ./cmd/attn-trust conformance
-python3 protocol/conformance/verify_vectors.py
+git clone https://github.com/xrefft/attn-trust.git && cd attn-trust
+```
 
-# 2. Launch the interactive Web Studio & Cold-Root Workbench (5-node HTTP P2P mesh)
+### Try the live Web Studio
+
+```bash
 go run ./cmd/attn-trust demo --addr 127.0.0.1:8787
-# Open http://127.0.0.1:8787 in your browser
+```
 
-# 3. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 Scenarios)
+Open http://127.0.0.1:8787 in your browser. The demo runs in the foreground; press Ctrl+C to stop it, or open a second terminal in the repository root for verification.
+
+### Verify ATNP/0.1
+
+The demo is not required. Run these commands from the repository root:
+
+```bash
+go run ./cmd/attn-trust conformance
 go run ./cmd/attn-trust verify
+```
 
-# 4. Run all 8 Section 17 scenarios (add --json for machine-readable output)
+Optional independent golden-vector verification (requires Python 3):
+
+```bash
+python3 protocol/conformance/verify_vectors.py
+```
+
+To run the 8 Section 17 scenarios and Go tests:
+
+```bash
 go run ./cmd/attn-trust scenarios
 go run ./cmd/attn-trust scenarios --json
-
-# 5. Certify ANY external ATNP/0.1 node URL (Rust / Python / TS / Go)
-go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000
-
-# 6. Run the full Go unit & integration test suite
 go test -v ./...
+```
+
+To check your own ATNP/0.1 implementation, start your node separately and replace the URL with its address:
+
+```bash
+go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000
 ```
 
 ---

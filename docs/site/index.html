@@ -349,31 +349,40 @@
           <div class="section-kicker">Verify It Yourself</div>
           <h2 class="serif">30-Second Quickstart</h2>
           <p>
-            Requires <strong>Go 1.27+</strong> and optional <strong>Python 3</strong>—with zero third-party packages in either runtime. Clone, verify all 51 cross-language golden vectors, run live wire conformance, and open the embedded offline Web Studio.
+            Requires <strong>Go 1.27+</strong> (optional <strong>Python 3</strong>), with zero third-party packages in either runtime. First clone the repository; then choose the live demo or verification below.
           </p>
         </div>
 
-        <div class="code-block">
-          <div class="code-bar mono">
-            <span>bash · zero external dependencies</span>
-            <button id="copy-quickstart" class="copy-btn" type="button">Copy commands</button>
+        <div class="callout">
+          <strong>One-time setup:</strong> <code>git clone https://github.com/xrefft/attn-trust.git &amp;&amp; cd attn-trust</code>
+          <p>Run either command block below from the repository root.</p>
+        </div>
+
+        <div class="quickstart-step">
+          <h3>1. Try the live Web Studio</h3>
+          <p>Launch the embedded offline Cold-Root Workbench (5-node HTTP P2P mesh), then open <a href="http://127.0.0.1:8787">http://127.0.0.1:8787</a> in a browser on the same machine. The demo stays running in the foreground. Press <kbd>Ctrl+C</kbd> to stop it, or use a second terminal for verification.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>bash · interactive demo</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-demo" aria-label="Copy demo command">Copy command</button>
+            </div>
+            <pre><code id="quickstart-demo"><span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span></code></pre>
           </div>
-          <pre><code id="quickstart-code"><span class="code-comment"># 1. Clone the repository</span>
-<span class="code-cmd">git clone https://github.com/xrefft/attn-trust.git &amp;&amp; cd attn-trust</span>
+        </div>
 
-<span class="code-comment"># 2. Run ATNP/0.1 live-node conformance + independent Python 3 golden vector verifier (51/51 PASS)</span>
-<span class="code-cmd">go run ./cmd/attn-trust conformance</span>
-<span class="code-cmd">python3 protocol/conformance/verify_vectors.py</span>
-
-<span class="code-comment"># 3. Launch the embedded offline Web Studio &amp; Cold-Root Workbench (5-node HTTP P2P mesh)</span>
-<span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span>
-<span class="code-ok"># Open http://127.0.0.1:8787 in your browser</span>
-
-<span class="code-comment"># 4. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 Scenarios)</span>
-<span class="code-cmd">go run ./cmd/attn-trust verify</span>
-
-<span class="code-comment"># 5. Certify ANY third-party ATNP/0.1 implementation (Rust / Python / TypeScript / Go)</span>
-<span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000</span></code></pre>
+        <div class="quickstart-step">
+          <h3>2. Verify ATNP/0.1</h3>
+          <p>Run live-node conformance and full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 scenarios). The demo is not required.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>bash · verification</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-verify" aria-label="Copy verification commands">Copy commands</button>
+            </div>
+            <pre><code id="quickstart-verify"><span class="code-cmd">go run ./cmd/attn-trust conformance</span>
+<span class="code-cmd">go run ./cmd/attn-trust verify</span></code></pre>
+          </div>
+          <p>Optional: with Python 3 installed, independently check the golden vectors using <code>python3 protocol/conformance/verify_vectors.py</code> (51 checks).</p>
+          <p>Testing your own implementation? Start your ATNP/0.1 node separately, then run <code>go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000</code>, replacing the URL with your running node's address.</p>
         </div>
       </div>
     </section>
@@ -465,25 +474,28 @@
         syncThemeUI();
       });
 
-      var copyBtn = document.getElementById('copy-quickstart');
-      var codeEl = document.getElementById('quickstart-code');
-      if (copyBtn && codeEl) {
+      document.querySelectorAll('[data-copy-code]').forEach(function (copyBtn) {
+        var codeEl = document.getElementById(copyBtn.getAttribute('data-copy-code'));
+        if (!codeEl) return;
+        var original = copyBtn.textContent;
+        var timer;
+        function showCopyStatus(status) {
+          copyBtn.textContent = status;
+          clearTimeout(timer);
+          timer = setTimeout(function () { copyBtn.textContent = original; }, 1800);
+        }
         copyBtn.addEventListener('click', function () {
-          var raw = [
-            'git clone https://github.com/xrefft/attn-trust.git && cd attn-trust',
-            'go run ./cmd/attn-trust conformance',
-            'python3 protocol/conformance/verify_vectors.py',
-            'go run ./cmd/attn-trust demo --addr 127.0.0.1:8787',
-            'go run ./cmd/attn-trust verify'
-          ].join('\n');
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(raw).then(function () {
-              copyBtn.textContent = 'Copied';
-              setTimeout(function () { copyBtn.textContent = 'Copy commands'; }, 1800);
+            navigator.clipboard.writeText(codeEl.textContent).then(function () {
+              showCopyStatus('Copied');
+            }).catch(function () {
+              showCopyStatus('Copy manually');
             });
+          } else {
+            showCopyStatus('Copy manually');
           }
         });
-      }
+      });
     })();
   </script>
 </body>
