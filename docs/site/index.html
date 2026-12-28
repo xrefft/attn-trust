@@ -475,36 +475,97 @@
           <div class="section-kicker">Verify It Yourself</div>
           <h2 class="serif">30-Second Quickstart</h2>
           <p>
-            Requires <strong>Go 1.27+</strong> and optional <strong>Python 3</strong>—with zero third-party packages in either runtime. Clone, verify all 51 cross-language golden vectors, run live wire conformance, and open the embedded offline Web Studio.
+            Requires <strong>Go 1.27+</strong> and optional <strong>Python 3</strong>, with zero third-party packages in either runtime. Clone once, then choose a demo or verification path.
           </p>
         </div>
-
-        <div class="code-block">
-          <div class="code-bar mono">
-            <span>bash · zero external dependencies</span>
-            <button id="copy-quickstart" class="copy-btn" type="button">Copy commands</button>
+        <div class="quickstart-step">
+          <h3>Setup</h3>
+          <p>Clone once and run the commands below from the repository root, including in any additional terminals.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Setup</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-setup" aria-label="Copy Setup commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-setup"><span class="code-cmd">git clone https://github.com/xrefft/attn-trust.git &amp;&amp; cd attn-trust</span></code></pre>
           </div>
-          <pre><code id="quickstart-code"><span class="code-comment"># 1. Clone the repository</span>
-<span class="code-cmd">git clone https://github.com/xrefft/attn-trust.git &amp;&amp; cd attn-trust</span>
-
-<span class="code-comment"># 2. Run ATNP/0.1 live-node conformance + independent Python 3 golden vector verifier (51/51 PASS)</span>
-<span class="code-cmd">go run ./cmd/attn-trust conformance</span>
-<span class="code-cmd">python3 protocol/conformance/verify_vectors.py</span>
-
-<span class="code-comment"># 3. Launch the embedded offline Web Studio &amp; Cold-Root Workbench (5-node HTTP P2P mesh)</span>
-<span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span>
-<span class="code-ok"># Open http://127.0.0.1:8787 in your browser</span>
-
-<span class="code-comment"># 4. Offline-verify ATNP/0.1 Genesis RootProject #0 (Ed25519 OriginProof + 7 Questions)</span>
-<span class="code-cmd">go run ./cmd/attn-trust genesis-verify</span>
-
-<span class="code-comment"># 5. Live Python 3 ↔ Go cross-language HTTP conformance (zero pip packages!)</span>
-<span class="code-cmd">python3 examples/python-node/atnp_node.py --port 19090 &amp;</span>
-<span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090</span>
-
-<span class="code-comment"># 6. Start a standalone sovereign node daemon or native MCP server for AI agents</span>
-<span class="code-cmd">go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data</span>
-<span class="code-cmd">go run ./cmd/attn-trust mcp</span></code></pre>
+        </div>
+        <div class="quickstart-step">
+          <h3>1. Try the live Web Studio</h3>
+          <p>Launch the embedded offline Cold-Root Workbench (5-node HTTP P2P mesh), then open <a href="http://127.0.0.1:8787">http://127.0.0.1:8787</a> in a browser on the same machine. This command runs in the foreground. Press <kbd>Ctrl+C</kbd> to stop it, or verify in a second terminal.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Demo</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-demo" aria-label="Copy Demo commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-demo"><span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span></code></pre>
+          </div>
+        </div>
+        <div class="quickstart-step">
+          <h3>2. Verify ATNP/0.1</h3>
+          <p>No demo is required. Verify Genesis #0 offline, run live-node conformance, then the full end-to-end suite. This block stops on the first failure.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Go verification</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-verify" aria-label="Copy Go verification commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-verify"><span class="code-cmd">go run ./cmd/attn-trust genesis-verify &amp;&amp; \</span>
+<span class="code-cmd">go run ./cmd/attn-trust conformance &amp;&amp; \</span>
+<span class="code-cmd">go run ./cmd/attn-trust verify</span></code></pre>
+          </div>
+          <p>Optional: with Python 3 installed, independently verify schemas and golden vectors (51 checks in the full checkout).</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Python vectors</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-vectors" aria-label="Copy Python vectors commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-vectors"><span class="code-cmd">python3 protocol/conformance/verify_vectors.py --require-vectors</span></code></pre>
+          </div>
+        </div>
+        <div class="quickstart-step">
+          <h3>3. Try bundled Python ↔ Go interoperability</h3>
+          <p>Requires Python 3. In terminal A, start the bundled Python node and keep it running until the check finishes. Wait until it prints the listening URL.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Terminal A · Python node</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-interop-node" aria-label="Copy Terminal A · Python node commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-interop-node"><span class="code-cmd">python3 examples/python-node/atnp_node.py --port 19090</span></code></pre>
+          </div>
+          <p>In a second terminal (B), from the repository root, run conformance against that node. Wait for the result before stopping terminal A with <kbd>Ctrl+C</kbd>. You can replace the URL with your own running ATNP/0.1 node to check another implementation.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Terminal B · Go conformance</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-interop-check" aria-label="Copy Terminal B · Go conformance commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-interop-check"><span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090</span></code></pre>
+          </div>
+        </div>
+        <div class="quickstart-step">
+          <h3>4. Optional: run a standalone node or connect an MCP client</h3>
+          <p>Start the sovereign node in its own terminal. Press <kbd>Ctrl+C</kbd> when done.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>Standalone node</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-node" aria-label="Copy Standalone node commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-node"><span class="code-cmd">go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data</span></code></pre>
+          </div>
+          <p>Configure your MCP client to launch the following stdio server from the repository root. This is a separate process, not a command to run after the node daemon in the same terminal.</p>
+          <div class="code-block">
+            <div class="code-bar mono">
+              <span>MCP server</span>
+              <button class="copy-btn" type="button" data-copy-code="quickstart-mcp" aria-label="Copy MCP server commands">Copy commands</button>
+              <span class="copy-status" role="status"></span>
+            </div>
+            <pre><code id="quickstart-mcp"><span class="code-cmd">go run ./cmd/attn-trust mcp</span></code></pre>
+          </div>
         </div>
       </div>
     </section>
@@ -596,25 +657,33 @@
         syncThemeUI();
       });
 
-      var copyBtn = document.getElementById('copy-quickstart');
-      var codeEl = document.getElementById('quickstart-code');
-      if (copyBtn && codeEl) {
+      document.querySelectorAll('[data-copy-code]').forEach(function (copyBtn) {
+        var codeEl = document.getElementById(copyBtn.getAttribute('data-copy-code'));
+        var statusEl = copyBtn.parentElement.querySelector('.copy-status');
+        if (!codeEl || !statusEl) return;
+        var original = copyBtn.textContent;
+        var timer;
+        function showCopyStatus(status) {
+          copyBtn.textContent = status;
+          statusEl.textContent = status;
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            copyBtn.textContent = original;
+            statusEl.textContent = '';
+          }, 1800);
+        }
         copyBtn.addEventListener('click', function () {
-          var raw = [
-            'git clone https://github.com/xrefft/attn-trust.git && cd attn-trust',
-            'go run ./cmd/attn-trust conformance',
-            'python3 protocol/conformance/verify_vectors.py',
-            'go run ./cmd/attn-trust demo --addr 127.0.0.1:8787',
-            'go run ./cmd/attn-trust verify'
-          ].join('\n');
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(raw).then(function () {
-              copyBtn.textContent = 'Copied';
-              setTimeout(function () { copyBtn.textContent = 'Copy commands'; }, 1800);
+            navigator.clipboard.writeText(codeEl.textContent).then(function () {
+              showCopyStatus('Copied');
+            }).catch(function () {
+              showCopyStatus('Copy manually');
             });
+          } else {
+            showCopyStatus('Copy manually');
           }
         });
-      }
+      });
     })();
   </script>
 </body>

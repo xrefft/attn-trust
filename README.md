@@ -54,29 +54,70 @@ Run `go run ./cmd/attn-trust demo --addr 127.0.0.1:8787` to launch the bilingual
 
 ## 30-Second Quickstart
 
-Requires **Go 1.27+** (and optional Python 3 for independent cross-language vector verification — zero external packages in either):
+Requires **Go 1.27+** (optional Python 3 for independent cross-language vector verification, zero external packages in either). Clone once and run the commands below from the repository root, including in additional terminals.
 
 ```bash
-# 1. Verify Genesis RootProject #0 offline + run ATNP/0.1 conformance (Go + Python 3)
-go run ./cmd/attn-trust genesis-verify
-go run ./cmd/attn-trust conformance
-python3 protocol/conformance/verify_vectors.py --require-vectors
+git clone https://github.com/xrefft/attn-trust.git && cd attn-trust
+```
 
-# 2. Live Python 3 <-> Go cross-language HTTP interop (in 2 terminals)
-python3 examples/python-node/atnp_node.py --port 19090
-go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090
+### Try the live Web Studio
 
-# 3. Launch the interactive Web Studio & Cold-Root Workbench (5-node HTTP P2P mesh + Genesis #0)
+```bash
 go run ./cmd/attn-trust demo --addr 127.0.0.1:8787
-# Open http://127.0.0.1:8787 in your browser
+```
 
-# 4. Run a standalone multi-process sovereign P2P node daemon or native MCP server
-go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data
-go run ./cmd/attn-trust mcp
+Open http://127.0.0.1:8787 in a browser on the same machine. The demo runs in the foreground; press Ctrl+C to stop it, or use a second terminal for verification.
 
-# 5. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Scenarios) & Go tests
+### Verify ATNP/0.1
+
+The demo is not required. Verify Genesis #0 offline, then run live-node conformance and end-to-end verification. Stop on the first failure:
+
+```bash
+go run ./cmd/attn-trust genesis-verify && \
+go run ./cmd/attn-trust conformance && \
 go run ./cmd/attn-trust verify
+```
+
+Optional, with Python 3 installed, independently verify schemas and golden vectors:
+
+```bash
+python3 protocol/conformance/verify_vectors.py --require-vectors
+```
+
+Run the Go unit and integration tests:
+
+```bash
 go test -v ./...
+```
+
+### Live bundled Python 3 ↔ Go interoperability
+
+In terminal A, start the bundled Python node and wait for its listening URL:
+
+```bash
+python3 examples/python-node/atnp_node.py --port 19090
+```
+
+In terminal B, from the repository root, run the Go conformance check against that node:
+
+```bash
+go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090
+```
+
+After the check finishes, press Ctrl+C in terminal A. To test your own ATNP/0.1 implementation, replace the target URL with the address of your running node.
+
+### Optional: standalone node or MCP server
+
+Run the standalone node in its own terminal (Ctrl+C to stop):
+
+```bash
+go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data
+```
+
+Separately, configure your MCP client to launch the stdio server from the repository root:
+
+```bash
+go run ./cmd/attn-trust mcp
 ```
 
 ---
