@@ -90,6 +90,104 @@ def derive_key_id(algorithm: str, pub_key_bytes: bytes) -> str:
     return "key:" + h.digest()[:16].hex()
 
 
+# ============================================================================
+# Pure-Python RFC 8032 Ed25519 Verifier (Zero External Dependencies)
+# ============================================================================
+
+_ED_P = (1 << 255) - 19
+_ED_L = (1 << 252) + 27742317777372353535851937790883648493
+_ED_D = (-121665 * pow(121666, _ED_P - 2, _ED_P)) % _ED_P
+_ED_I = pow(2, (_ED_P - 1) // 4, _ED_P)
+
+
+def _ed_recover_x(y: int, sign: int) -> int:
+    if y >= _ED_P:
+        raise ValueError("ed25519: y coordinate out of range")
+    u = (y * y - 1) % _ED_P
+    v = (_ED_D * y * y + 1) % _ED_P
+    a = (u * pow(v, _ED_P - 2, _ED_P)) % _ED_P
+    x = pow(a, (_ED_P + 3) // 8, _ED_P)
+    if (x * x - a) % _ED_P != 0:
+        x = (x * _ED_I) % _ED_P
+    if (x * x - a) % _ED_P != 0:
+        raise ValueError("ed25519: point not on curve")
+    if x == 0 and sign == 1:
+        raise ValueError("ed25519: invalid zero sign bit")
+    if (x & 1) != sign:
+        x = _ED_P - x
+    return x
+
+
+_ED_BY = (4 * pow(5, _ED_P - 2, _ED_P)) % _ED_P
+_ED_BX = _ed_recover_x(_ED_BY, 0)
+_ED_BASE = (_ED_BX, _ED_BY, 1, (_ED_BX * _ED_BY) % _ED_P)
+_ED_IDENT = (0, 1, 1, 0)
+
+
+def _ed_point_add(p: tuple[int, int, int, int], q: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    x1, y1, z1, t1 = p
+    x2, y2, z2, t2 = q
+    a = ((y1 - x1) * (y2 - x2)) % _ED_P
+    b = ((y1 + x1) * (y2 + x2)) % _ED_P
+    c = (2 * _ED_D * t1 * t2) % _ED_P
+    d = (2 * z1 * z2) % _ED_P
+    e = (b - a) % _ED_P
+    f = (d - c) % _ED_P
+    g = (d + c) % _ED_P
+    h = (b + a) % _ED_P
+    return ((e * f) % _ED_P, (g * h) % _ED_P, (f * g) % _ED_P, (e * h) % _ED_P)
+
+
+def _ed_scalar_mul(p: tuple[int, int, int, int], n: int) -> tuple[int, int, int, int]:
+    res = _ED_IDENT
+    addend = p
+    while n > 0:
+        if n & 1:
+            res = _ed_point_add(res, addend)
+        addend = _ed_point_add(addend, addend)
+        n >>= 1
+    return res
+
+
+def _ed_point_decode(data: bytes) -> tuple[int, int, int, int]:
+    if len(data) != 32:
+        raise ValueError("ed25519: invalid encoded point length")
+    bits = int.from_bytes(data, "little")
+    y = bits & ((1 << 255) - 1)
+    x = _ed_recover_x(y, bits >> 255)
+    return (x, y, 1, (x * y) % _ED_P)
+
+
+def ed25519_verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
+    """Verify a 64-byte RFC 8032 Ed25519 signature using pure Python stdlib."""
+    if len(public_key) != 32 or len(signature) != 64:
+        return False
+    r_bytes, s_bytes = signature[:32], signature[32:]
+    s = int.from_bytes(s_bytes, "little")
+    if s >= _ED_L:
+        return False
+    try:
+        a_pt = _ed_point_decode(public_key)
+        r_pt = _ed_point_decode(r_bytes)
+    except ValueError:
+        return False
+    k = int.from_bytes(hashlib.sha512(r_bytes + public_key + message).digest(), "little") % _ED_L
+    x1, y1, z1, _ = _ed_scalar_mul(_ED_BASE, s)
+    x2, y2, z2, _ = _ed_point_add(r_pt, _ed_scalar_mul(a_pt, k))
+    return (x1 * z2 - x2 * z1) % _ED_P == 0 and (y1 * z2 - y2 * z1) % _ED_P == 0
+
+
+def go_canonical_json_bytes(obj: Any) -> bytes:
+    """Serialize obj matching Go's encoding/json.Marshal (insertion order, compact, HTML-escaped)."""
+    s = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    s = s.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return s.encode("utf-8")
+
+
+def signing_input(scope: str, payload_hash: str) -> bytes:
+    return f"attn-trust:sig:v1\nscope:{scope}\nhash:{payload_hash}".encode("utf-8")
+
+
 def parse_rfc3339(ts: str) -> datetime.datetime:
     """Parse an RFC 3339 timestamp string into a timezone-aware UTC datetime."""
     if ts.endswith("Z"):
@@ -799,6 +897,151 @@ def verify_vectors_dir(vectors_dir: Path, schemas: dict[str, dict[str, Any]], re
     return results
 
 
+def verify_genesis_root_project(genesis_path: Path) -> list[CheckResult]:
+    """Independently verify protocol/genesis/atnp-genesis-v0.1.json (RootProject #0) offline."""
+    results: list[CheckResult] = []
+    if not genesis_path.is_file():
+        results.append(CheckResult("genesis", "genesis_file", "FAIL", f"missing {genesis_path}"))
+        return results
+
+    try:
+        with genesis_path.open("r", encoding="utf-8") as f:
+            doc = json.load(f)
+    except Exception as exc:
+        results.append(CheckResult("genesis", "genesis_json", "FAIL", f"invalid JSON: {exc}"))
+        return results
+
+    # 1. Protocol version
+    proto = doc.get("protocol")
+    if proto == "atnp/0.1":
+        results.append(CheckResult("genesis", "protocol", "PASS", f"protocol={proto}"))
+    else:
+        results.append(CheckResult("genesis", "protocol", "FAIL", f"expected 'atnp/0.1', got {proto!r}"))
+
+    rp = doc.get("root_project") or {}
+    founder_id_doc = doc.get("founder_public_identity") or {}
+
+    # 2. Open questions count == 7
+    open_q = rp.get("open_questions") or []
+    if isinstance(open_q, list) and len(open_q) == 7:
+        results.append(CheckResult("genesis", "open_questions", "PASS", "7 canonical open questions"))
+    else:
+        results.append(CheckResult("genesis", "open_questions", "FAIL", f"expected 7 open_questions, got {len(open_q)}"))
+
+    # 3. founder_node_id == DeriveNodeID(founder_public_key)
+    keys = founder_id_doc.get("keys") or []
+    founder_pub_hex = ""
+    founder_key_id = ""
+    for k in keys:
+        if k.get("purpose") == "signing" and k.get("algorithm") == "ed25519":
+            founder_pub_hex = k.get("public_key", "")
+            founder_key_id = k.get("key_id", "")
+            break
+    founder_node_id = rp.get("founder_node_id", "")
+    if not founder_pub_hex:
+        results.append(CheckResult("genesis", "founder_node_id", "FAIL", "missing founder ed25519 public key"))
+        return results
+
+    founder_pub = bytes.fromhex(founder_pub_hex)
+    derived_node_id = derive_node_id(founder_pub)
+    if derived_node_id == founder_node_id and derived_node_id == founder_id_doc.get("node_id"):
+        results.append(CheckResult("genesis", "founder_node_id", "PASS", f"{derived_node_id[:24]}..."))
+    else:
+        results.append(
+            CheckResult(
+                "genesis",
+                "founder_node_id",
+                "FAIL",
+                f"derived {derived_node_id} != root_project {founder_node_id}",
+            )
+        )
+
+    derived_key_id = derive_key_id("ed25519", founder_pub)
+    if derived_key_id == founder_key_id:
+        results.append(CheckResult("genesis", "founder_key_id", "PASS", f"{derived_key_id[:24]}..."))
+    else:
+        results.append(CheckResult("genesis", "founder_key_id", "FAIL", f"derived {derived_key_id} != {founder_key_id}"))
+
+    # 4. Canonical SHA-384 content_hash over rootProjectOriginContent
+    origin_proof = rp.get("origin_proof") or {}
+    origin_content = {
+        "project_id": rp.get("project_id", ""),
+        "origin_session_id": rp.get("origin_session_id", ""),
+        "founder_node_id": founder_node_id,
+        "title": rp.get("title", ""),
+        "vision": rp.get("vision", ""),
+        "created_at": rp.get("created_at", ""),
+        "open_questions": open_q,
+    }
+    got_content_hash = sha384_prefixed(go_canonical_json_bytes(origin_content))
+    exp_content_hash = origin_proof.get("content_hash", "")
+    if got_content_hash == exp_content_hash:
+        results.append(CheckResult("genesis", "content_hash.sha384", "PASS", f"{got_content_hash[:23]}..."))
+    else:
+        results.append(
+            CheckResult(
+                "genesis",
+                "content_hash.sha384",
+                "FAIL",
+                f"got {got_content_hash}, expected {exp_content_hash}",
+            )
+        )
+
+    # 5. Canonical SHA-384 payload_hash over originProofSigningView + pure-Python Ed25519 verification
+    sig = origin_proof.get("signature") or {}
+    proof_view: dict[str, Any] = {
+        "project_id": origin_proof.get("project_id", ""),
+        "origin_session_id": origin_proof.get("origin_session_id", ""),
+        "founder_node_id": origin_proof.get("founder_node_id", ""),
+        "key_id": origin_proof.get("key_id", ""),
+        "algorithm": origin_proof.get("algorithm", ""),
+        "content_hash": exp_content_hash,
+        "created_at": origin_proof.get("created_at", ""),
+    }
+    notice = origin_proof.get("no_global_authority_notice")
+    if notice:
+        proof_view["no_global_authority_notice"] = notice
+
+    got_proof_hash = sha384_prefixed(go_canonical_json_bytes(proof_view))
+    exp_proof_hash = sig.get("payload_hash", "")
+    if got_proof_hash == exp_proof_hash:
+        results.append(CheckResult("genesis", "origin_proof.sha384", "PASS", f"{got_proof_hash[:23]}..."))
+    else:
+        results.append(
+            CheckResult(
+                "genesis",
+                "origin_proof.sha384",
+                "FAIL",
+                f"got {got_proof_hash}, expected {exp_proof_hash}",
+            )
+        )
+
+    sig_scope = sig.get("scope", "")
+    sig_val_b64 = sig.get("value", "")
+    try:
+        sig_bytes = base64.b64decode(sig_val_b64, validate=True)
+    except Exception:
+        sig_bytes = b""
+
+    if sig_scope == "root_project_origin:v1" and ed25519_verify(
+        founder_pub, signing_input(sig_scope, exp_proof_hash), sig_bytes
+    ):
+        results.append(
+            CheckResult("genesis", "origin_proof.ed25519", "PASS", "pure-Python RFC 8032 Ed25519 verified")
+        )
+    else:
+        results.append(
+            CheckResult(
+                "genesis",
+                "origin_proof.ed25519",
+                "FAIL",
+                f"Ed25519 signature verification failed (scope={sig_scope!r})",
+            )
+        )
+
+    return results
+
+
 def print_summary_table(results: list[CheckResult]) -> None:
     col_cat = max(8, max((len(r.category) for r in results), default=8))
     col_name = max(12, max((len(r.name) for r in results), default=12))
@@ -826,6 +1069,11 @@ def main() -> int:
     parser.add_argument("--schema-dir", type=Path, default=default_root / "schema")
     parser.add_argument("--vectors-dir", type=Path, default=default_root / "vectors")
     parser.add_argument(
+        "--genesis-file",
+        type=Path,
+        default=default_root / "genesis" / "atnp-genesis-v0.1.json",
+    )
+    parser.add_argument(
         "--require-vectors",
         action="store_true",
         help="Fail with non-zero exit code if protocol/vectors/*.json are missing",
@@ -834,7 +1082,8 @@ def main() -> int:
 
     schema_results, schemas = verify_schemas(args.schema_dir)
     vector_results = verify_vectors_dir(args.vectors_dir, schemas, args.require_vectors)
-    all_results = schema_results + vector_results
+    genesis_results = verify_genesis_root_project(args.genesis_file)
+    all_results = schema_results + vector_results + genesis_results
 
     print_summary_table(all_results)
     if any(r.status == "FAIL" for r in all_results):

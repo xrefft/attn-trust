@@ -71,7 +71,7 @@
   function renderToday() {
     const wb = W();
     const {
-      bi, esc, fmtBytes, getNodes, isOwnedNode, getActiveNode, nodeDisplayName,
+      state, bi, esc, shortID, fmtBytes, getNodes, isOwnedNode, getActiveNode, nodeDisplayName,
       nodeNameByID, getNodeTopicBudgets, getNodeDigest, getNodeEdges,
       renderSVGTrustGraph, openSpawnNodeModal, openAddTopicModal, switchView, selectActiveNode,
     } = wb;
@@ -203,6 +203,55 @@
         </div>
       </div>
 
+      ${state.genesis ? (() => {
+        const g = state.genesis;
+        const qs = Array.isArray(g.open_questions) ? g.open_questions : [];
+        const branches = Array.isArray(g.branches) ? g.branches : [];
+        return `
+          <div id="genesis-showcase" class="card genesis-card">
+            <div class="card-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 class="card-title">✦ ${bi("Genesis RootProject #0 · Offline-Verified Origin", "创世根项目 #0 · 离线验签通过")}</h2>
+                  <span class="pill ${g.verified ? "pill-jade" : "pill-coral"}">${g.verified ? bi("✓ Ed25519 OriginProof Verified", "✓ 离线验签通过") : bi("Unverified", "未验签")}</span>
+                  <span class="pill pill-amber">${bi("0.0 Initial Trust · No Kill-Switch", "陌生人初始信任 0.0 · 无关停开关")}</span>
+                </div>
+                <p class="card-sub" style="margin-top:4px">${esc(g.inscription || "")}</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn btn-xs btn-cobalt" id="genesis-btn-fork" type="button">${bi("Fork Genesis Research", "基于创世分叉研究")}</button>
+                <button class="btn btn-xs btn-danger" id="genesis-btn-challenge" type="button">${bi("Challenge Genesis", "向创世提异议")}</button>
+              </div>
+            </div>
+            <div class="genesis-meta mono">
+              <span><strong>${bi("Founder", "发起人")}:</strong> ${esc(g.founder_attribution || "Nan Xiao")}</span>
+              <span><strong>NodeID:</strong> ${esc(shortID(g.founder_node_id, 13, 4))}</span>
+              <span><strong>ContentHash:</strong> ${esc(shortID(g.content_hash, 23, 6))}</span>
+              <span><strong>${bi("Forks", "分叉数")}:</strong> ${branches.length}</span>
+            </div>
+            <details>
+              <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--amber)">
+                ${bi(`Inspect All ${qs.length} Inscribed Genesis Questions (3 Security · 2 Physics · 2 Philosophy)`, `展开查看铭刻的 ${qs.length} 个创世开放问题（3 安全 · 2 物理 · 2 哲学：世界存在吗？/ AI 有爱吗？）`)}
+              </summary>
+              <div class="genesis-q-list">
+                ${qs.map((q) => {
+                  const isSec = q.startsWith("[Security");
+                  const isPhy = q.startsWith("[Physics");
+                  const cls = isSec ? "pill-cobalt" : isPhy ? "pill-jade" : "pill-amber";
+                  const tag = isSec ? bi("Security", "安全") : isPhy ? bi("Physics", "物理") : bi("Philosophy", "哲学");
+                  return `
+                    <div class="genesis-q-item">
+                      <span class="pill ${cls}" style="margin-bottom:4px;display:inline-block">${tag}</span>
+                      <div>${esc(q)}</div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </details>
+          </div>
+        `;
+      })() : ""}
+
       <div class="grid-main-side">
         <div class="card">
           <div class="card-header">
@@ -267,6 +316,34 @@
     host.querySelector("#today-btn-sec").addEventListener("click", () => switchView("security"));
     host.querySelector("#today-go-topics").addEventListener("click", () => switchView("topics"));
     host.querySelector("#today-go-nodes").addEventListener("click", () => switchView("nodes"));
+    const genForkBtn = host.querySelector("#genesis-btn-fork");
+    if (genForkBtn) {
+      genForkBtn.addEventListener("click", () => {
+        switchView("nodes");
+        setTimeout(() => {
+          const el = document.querySelector('[data-fork-form="atnp-genesis-v0.1"]') || document.getElementById("form-create-project");
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            const inp = el.querySelector("input");
+            if (inp) inp.focus();
+          }
+        }, 60);
+      });
+    }
+    const genChBtn = host.querySelector("#genesis-btn-challenge");
+    if (genChBtn) {
+      genChBtn.addEventListener("click", () => {
+        switchView("sessions");
+        setTimeout(() => {
+          const form = document.getElementById("form-challenge");
+          if (form) {
+            form.scrollIntoView({ behavior: "smooth", block: "center" });
+            const inp = form.querySelector("[name=premise]");
+            if (inp) inp.focus();
+          }
+        }, 60);
+      });
+    }
     host.querySelectorAll("[data-switch-node]").forEach((tr) => {
       tr.addEventListener("click", () => selectActiveNode(tr.dataset.switchNode));
     });
@@ -321,6 +398,55 @@
           ${budgets.length ? budgets.map((tb) => renderTopicBudgetRow(tb, activeName, bi, esc, fmtBytes)).join("") : `<div class="empty-state">${bi("No topics yet.", "暂无主题。")}</div>`}
         </div>
       </div>
+
+      ${state.genesis ? (() => {
+        const g = state.genesis;
+        const qs = Array.isArray(g.open_questions) ? g.open_questions : [];
+        const branches = Array.isArray(g.branches) ? g.branches : [];
+        return `
+          <div id="genesis-showcase" class="card genesis-card">
+            <div class="card-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 class="card-title">✦ ${bi("Genesis RootProject #0 · Offline-Verified Origin", "创世根项目 #0 · 离线验签通过")}</h2>
+                  <span class="pill ${g.verified ? "pill-jade" : "pill-coral"}">${g.verified ? bi("✓ Ed25519 OriginProof Verified", "✓ 离线验签通过") : bi("Unverified", "未验签")}</span>
+                  <span class="pill pill-amber">${bi("0.0 Initial Trust · No Kill-Switch", "陌生人初始信任 0.0 · 无关停开关")}</span>
+                </div>
+                <p class="card-sub" style="margin-top:4px">${esc(g.inscription || "")}</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn btn-xs btn-cobalt" id="genesis-btn-fork" type="button">${bi("Fork Genesis Research", "基于创世分叉研究")}</button>
+                <button class="btn btn-xs btn-danger" id="genesis-btn-challenge" type="button">${bi("Challenge Genesis", "向创世提异议")}</button>
+              </div>
+            </div>
+            <div class="genesis-meta mono">
+              <span><strong>${bi("Founder", "发起人")}:</strong> ${esc(g.founder_attribution || "Nan Xiao")}</span>
+              <span><strong>NodeID:</strong> ${esc(shortID(g.founder_node_id, 13, 4))}</span>
+              <span><strong>ContentHash:</strong> ${esc(shortID(g.content_hash, 23, 6))}</span>
+              <span><strong>${bi("Forks", "分叉数")}:</strong> ${branches.length}</span>
+            </div>
+            <details>
+              <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--amber)">
+                ${bi(`Inspect All ${qs.length} Inscribed Genesis Questions (3 Security · 2 Physics · 2 Philosophy)`, `展开查看铭刻的 ${qs.length} 个创世开放问题（3 安全 · 2 物理 · 2 哲学：世界存在吗？/ AI 有爱吗？）`)}
+              </summary>
+              <div class="genesis-q-list">
+                ${qs.map((q) => {
+                  const isSec = q.startsWith("[Security");
+                  const isPhy = q.startsWith("[Physics");
+                  const cls = isSec ? "pill-cobalt" : isPhy ? "pill-jade" : "pill-amber";
+                  const tag = isSec ? bi("Security", "安全") : isPhy ? bi("Physics", "物理") : bi("Philosophy", "哲学");
+                  return `
+                    <div class="genesis-q-item">
+                      <span class="pill ${cls}" style="margin-bottom:4px;display:inline-block">${tag}</span>
+                      <div>${esc(q)}</div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </details>
+          </div>
+        `;
+      })() : ""}
 
       <div class="grid-main-side">
         <div class="card">

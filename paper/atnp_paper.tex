@@ -309,8 +309,33 @@ Rather than simulating trust graphs in memory, all 8 end-to-end scenarios execut
     \item \textbf{\texttt{no-direct-return} (Cold Topics and Leak Guard):} \texttt{CheckPrivateTopicLeak} warns before a public query leaks a private interest; a stranger assists an unpaid cold topic, and downstream reuse tracks \texttt{ReusableWorkSaved} visibly for the contributor.
 \end{enumerate}
 
-\subsection{Cross-Language Conformance (\texttt{Go} $\leftrightarrow$ \texttt{Python 3})}
-The zero-dependency Python~3 verifier (\texttt{protocol/conformance/verify\_vectors.py}) independently parses all 8 JSON Schema Draft~2020-12 files and recomputes \texttt{ATNP-JCS}, SHA-384 digests, \texttt{NodeID}/\texttt{KeyID} derivations, Ed25519 signature encodings, all 5 delegation/revocation temporal boundary cases (\texttt{allowed\_scope\_active}, \texttt{forbidden\_root\_scope\_rejected}, \texttt{pre\_revocation\_historical\_valid}, \texttt{post\_revocation\_rejected}, \texttt{post\_expiry\_rejected}), portable bundle digests, 9 dual-cap quota assertions, and 9 English and Chinese contradiction-preserving screening vectors---passing \textbf{51/51} checks with zero discrepancies against the Go~1.27 generator. Additionally, \texttt{attn-trust conformance} executes \textbf{7/7} live wire assertions against any HTTP ATNP/0.1 endpoint (verifying protocol discovery headers, zero leaked secrets in \texttt{/p2p/identity}, live Ed25519 anti-replay handshake, tampered signature rejection, permissionless zero-trust challenge ingestion and witness query, and Cold-Root temporal boundary vectors).
+\subsection{Cross-Language Conformance (\texttt{Go} $\leftrightarrow$ \texttt{Python 3}) and Live Wire Interop}
+The zero-dependency Python~3 verifier (\texttt{protocol/conformance/verify\_vectors.py}) independently parses all 8 JSON Schema Draft~2020-12 files and recomputes \texttt{ATNP-JCS}, SHA-384 digests, \texttt{NodeID}/\texttt{KeyID} derivations, Ed25519 signature encodings, all 5 delegation/revocation temporal boundary cases (\texttt{allowed\_scope\_active}, \texttt{forbidden\_root\_scope\_rejected}, \texttt{pre\_revocation\_historical\_valid}, \texttt{post\_revocation\_rejected}, \texttt{post\_expiry\_rejected}), portable bundle digests, 9 dual-cap quota assertions, and 9 English and Chinese contradiction-preserving screening vectors---passing \textbf{51/51} checks with zero discrepancies against the Go~1.27 generator. Additionally, \texttt{attn-trust conformance} executes \textbf{7/7} live wire assertions against any HTTP ATNP/0.1 endpoint (verifying protocol discovery headers, zero leaked secrets in \texttt{/p2p/identity}, live Ed25519 anti-replay handshake, tampered signature rejection, permissionless zero-trust challenge ingestion and witness query, and Cold-Root temporal boundary vectors). Beyond offline vector verification, an independent zero-dependency Python~3 HTTP P2P node (\texttt{examples/python-node/atnp\_node.py}, implementing RFC~8032 Ed25519 purely in Python standard library) demonstrates live \texttt{Python~3 $\leftrightarrow$ Go} HTTP wire conformance against \texttt{attn-trust conformance --target}.
+
+\subsection{Cryptographic Microbenchmarks and Genesis RootProject~\#0}
+To verify that cryptographic provenance, post-quantum key encapsulation, and Cold-Root chain verification impose negligible overhead relative to autonomous-agent LLM inference, we benchmarked five core paths in \texttt{internal/crypto/bench\_test.go} on Go~1.27.0 (\texttt{windows/amd64}, Intel Core i5-13600KF, \texttt{-benchmem -benchtime=500ms}, single-goroutine sequential execution). Table~\ref{tab:benchmarks} reports the exact measured latency, throughput, and allocation footprint.
+
+\begin{table}[t]
+\centering
+\caption{Measured pure-Go~1.27 cryptographic microbenchmarks (\texttt{internal/crypto/bench\_test.go}).}
+\label{tab:benchmarks}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Operation} & \textbf{Latency (ns/op)} & \textbf{Throughput (ops/s)} & \textbf{Alloc (B/op)} & \textbf{Allocs/op} \\
+\midrule
+\texttt{CanonicalHashSHA384} & 3,942 & 253,678 & 2,419 & 6 \\
+\texttt{Ed25519SignVerify} (full message) & 115,970 & 8,623 & 4,187 & 26 \\
+\texttt{MLKEM768EncapDecap} (FIPS~203) & 151,581 & 6,597 & 7,816 & 6 \\
+\texttt{AES256GCMSelectiveDisclosure} & 172,343 & 5,802 & 17,539 & 56 \\
+\texttt{ColdRootDelegationVerify} (3-sig) & 267,493 & 3,738 & 3,898 & 32 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every core cryptographic path---including full NIST FIPS~203 ML-KEM-768 selective disclosure (\texttt{0.172~ms}) and full 3-signature Cold-Root delegation plus temporal revocation verification (\texttt{0.267~ms})---executes in under \texttt{0.27~ms} on commodity hardware, remaining three to four orders of magnitude faster than a single deep-reasoning LLM call.
+
+Finally, to bootstrap the open protocol with a live, falsifiable anchor, we minted an offline-verifiable \textbf{Genesis RootProject~\#0} (\texttt{protocol/genesis/atnp-genesis-v0.1.json}, archival DOI~\texttt{10.5281/zenodo.25610572}), signed by founder Cold-Root identity \texttt{node:b05928bfabe68263a1c27cdcea81daaf81ef11cea1aa5557} with SHA-384 \texttt{ContentHash} and Ed25519 \texttt{OriginProof}. In accordance with \texttt{ATNP-0004}, Genesis~\#0 explicitly carries a zero-privilege notice (granting neither automatic trust above $0.0$ nor any kill-switch over independent forks) and inscribes seven open questions spanning decentralized security, fundamental physics, and philosophy alongside a self-challenge inviting external falsification.
 
 % ==============================================================================
 \section{Related Work}

@@ -879,3 +879,66 @@ func TestColdRootDelegationAndRevocationCeremonies(t *testing.T) {
 		t.Fatalf("expected forbidden & post-revocation checks to pass: %+v", verAfterResp.Checks)
 	}
 }
+
+func TestGenesisRootProjectVerificationAndAPI(t *testing.T) {
+	srv := newTestServer(t)
+
+	// 1. GET /api/genesis must return 200 OK, verified=true, exact founder_node_id, and all 7 open questions.
+	rec := doJSON(t, srv.Handler(), http.MethodGet, "/api/genesis", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/genesis status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var genResp struct {
+		Verified           bool     `json:"verified"`
+		GenesisID          string   `json:"genesis_id"`
+		FounderNodeID      string   `json:"founder_node_id"`
+		FounderKeyID       string   `json:"founder_key_id"`
+		FounderAttribution string   `json:"founder_attribution"`
+		ContentHash        string   `json:"content_hash"`
+		ArchivalDOI        string   `json:"archival_doi"`
+		ZeroPrivilegeNote  string   `json:"zero_privilege_note"`
+		OpenQuestions      []string `json:"open_questions"`
+		SelfChallenges     []any    `json:"self_challenges"`
+		Branches           []any    `json:"branches"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &genResp); err != nil {
+		t.Fatalf("decode /api/genesis: %v", err)
+	}
+	if !genResp.Verified {
+		t.Fatalf("expected /api/genesis verified = true")
+	}
+	if genResp.GenesisID != "atnp-genesis-v0.1" {
+		t.Fatalf("genesis_id = %q, want atnp-genesis-v0.1", genResp.GenesisID)
+	}
+	const wantFounder = "node:b05928bfabe68263a1c27cdcea81daaf81ef11cea1aa5557"
+	if genResp.FounderNodeID != wantFounder {
+		t.Fatalf("founder_node_id = %q, want %q", genResp.FounderNodeID, wantFounder)
+	}
+	if len(genResp.OpenQuestions) != 7 {
+		t.Fatalf("len(open_questions) = %d, want 7", len(genResp.OpenQuestions))
+	}
+	if genResp.ContentHash == "" || genResp.ArchivalDOI == "" || genResp.ZeroPrivilegeNote == "" {
+		t.Fatalf("missing required genesis metadata fields: %+v", genResp)
+	}
+
+	// 2. Forking a live branch from atnp-genesis-v0.1 on atlas must immediately appear in GET /api/genesis branches.
+	forkRec := doJSON(t, srv.Handler(), http.MethodPost, "/api/mesh/projects/fork", map[string]any{
+		"node":         "atlas",
+		"project_id":   "atnp-genesis-v0.1",
+		"branch_title": "Atlas Sybil-Economics Empirical Branch",
+		"summary":      "Investigating Security Question 1/3 with local dual-cap simulations.",
+		"changes":      []string{"Added empirical Sybil cost model"},
+	})
+	if forkRec.Code != http.StatusOK {
+		t.Fatalf("forking genesis failed: %d %s", forkRec.Code, forkRec.Body.String())
+	}
+
+	recAfter := doJSON(t, srv.Handler(), http.MethodGet, "/api/genesis", nil)
+	var genAfter struct {
+		Branches []map[string]any `json:"branches"`
+	}
+	_ = json.Unmarshal(recAfter.Body.Bytes(), &genAfter)
+	if len(genAfter.Branches) < 1 {
+		t.Fatalf("expected >= 1 forked branch on /api/genesis after fork, got %d", len(genAfter.Branches))
+	}
+}

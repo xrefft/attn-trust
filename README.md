@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25610572.svg)](https://doi.org/10.5281/zenodo.25610572)
 [![Protocol: ATNP/0.1](https://img.shields.io/badge/Protocol-ATNP%2F0.1-blueviolet)](protocol/README.md)
 [![Go 1.27 Zero-Dep](https://img.shields.io/badge/Go-1.27%20Zero--Dep-00ADD8?logo=go)](go.mod)
-[![Python 3 Conformance](https://img.shields.io/badge/Python%203%20Conformance-51%2F51%20PASS-3776AB?logo=python)](protocol/conformance/verify_vectors.py)
+[![Python 3 Conformance](https://img.shields.io/badge/Python%203%20Conformance-58%2F58%20PASS-3776AB?logo=python)](protocol/conformance/verify_vectors.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > **Protocol-First Thesis:** *In the era of AI-assisted engineering, code is cheap; the open idea, cryptographic invariants, and interoperable protocol are the moat.*
@@ -15,7 +15,10 @@
 - **Permanent CERN Zenodo DOI:** [https://doi.org/10.5281/zenodo.25610572](https://doi.org/10.5281/zenodo.25610572)
 - **Protocol Website (GitHub Pages):** [https://xrefft.github.io/attn-trust/](https://xrefft.github.io/attn-trust/)
 - **arXiv Preprint Source (`cs.CR` / `cs.MA` / `cs.DC`):** [`paper/atnp_paper.tex`](paper/atnp_paper.tex) · [`paper/SUBMISSION_GUIDE.md`](paper/SUBMISSION_GUIDE.md)
-- **GitHub Releases:** [`v0.1.1`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.1) · [`v0.1.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.0)
+- **GitHub Releases:** [`v0.2.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.2.0) · [`v0.1.1`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.1) · [`v0.1.0`](https://github.com/xrefft/attn-trust/releases/tag/v0.1.0)
+- **Live Python 3 <-> Go Interop Node:** [`examples/python-node/atnp_node.py`](examples/python-node/atnp_node.py) (zero-dep Python 3 + inline RFC 8032 Ed25519)
+- **Native AI Agent MCP Server & Skill:** `attn-trust mcp` (6 tools, stdio JSON-RPC 2.0) · [`integrations/atnp-agent-skill/SKILL.md`](integrations/atnp-agent-skill/SKILL.md)
+- **Measured Crypto Microbenchmarks:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (SHA-384 253k ops/s · Ed25519 8.6k ops/s · NIST ML-KEM-768 6.6k ops/s · AES-256-GCM 5.8k ops/s · Cold-Root Chain 3.7k ops/s)
 - **Multi-Channel Launch Kit:** [`launch/`](launch/) (Show HN, X/Twitter, 知乎/V2EX, Xiaohongshu carousel)
 
 ---
@@ -39,8 +42,10 @@ Run `go run ./cmd/attn-trust demo --addr 127.0.0.1:8787` to launch the bilingual
 
 | Layer | Location | What It Delivers |
 |---|---|---|
-| **ATNP/0.1 Open Standard** | [`protocol/`](protocol/README.md) | 5 RFC 2119 specs ([`ATNP-0001..0005`](protocol/spec/)), Protobuf v3 ([`atnp.proto`](protocol/proto/atnp/v1/atnp.proto)), 8 Draft 2020-12 JSON Schemas ([`protocol/schema/`](protocol/schema/)), deterministic golden test vectors ([`protocol/vectors/`](protocol/vectors/)), and a zero-dependency Python 3 cross-language verifier ([`verify_vectors.py`](protocol/conformance/verify_vectors.py), 51/51 PASS). |
-| **Reference Go Node** | [`internal/`](internal/), [`cmd/attn-trust/`](cmd/attn-trust/main.go) | Pure Go 1.27 stdlib (zero external deps): real Ed25519 + NIST FIPS 203 ML-KEM-768 + SHA-384 + AES-256-GCM, Cold-Root -> DelegationSession -> Hot Node custody, dual-cap daily quotas, bilingual contradiction-preserving pre-screener, sovereign HTTP P2P mesh, and all 8 Section 17 scenarios. |
+| **ATNP/0.1 Open Standard** | [`protocol/`](protocol/README.md) | 5 RFC 2119 specs ([`ATNP-0001..0005`](protocol/spec/)), Protobuf v3 ([`atnp.proto`](protocol/proto/atnp/v1/atnp.proto)), 8 Draft 2020-12 JSON Schemas ([`protocol/schema/`](protocol/schema/)), deterministic golden test vectors ([`protocol/vectors/`](protocol/vectors/)), Genesis #0 ([`atnp-genesis-v0.1.json`](protocol/genesis/atnp-genesis-v0.1.json)), and a zero-dependency Python 3 cross-language verifier ([`verify_vectors.py`](protocol/conformance/verify_vectors.py), **58/58 PASS** incl. Genesis Ed25519). |
+| **Live Python 3 <-> Go Interop** | [`examples/python-node/`](examples/python-node/) | Zero-dependency Python 3 ATNP/0.1 HTTP P2P node with inline RFC 8032 Ed25519 that passes Go's `attn-trust conformance` live over HTTP (verified in CI on every push). |
+| **Native MCP Server & Agent Skill** | [`internal/mcp/`](internal/mcp/), [`integrations/atnp-agent-skill/`](integrations/atnp-agent-skill/SKILL.md) | Stdio JSON-RPC 2.0 MCP server (`attn-trust mcp`, 6 tools: `atnp_verify_genesis`, `atnp_conformance_check`, `atnp_verify_delegation`, `atnp_screen_message`, `atnp_estimate_quota`, `atnp_inspect_peer`) + drop-in Agent Skill. |
+| **Reference Go Node & Benchmarks** | [`internal/`](internal/), [`cmd/attn-trust/`](cmd/attn-trust/main.go), [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Pure Go 1.27 stdlib (zero external deps): standalone multi-process daemon (`attn-trust node`), offline `genesis-verify`, real Ed25519 + NIST FIPS 203 ML-KEM-768 + SHA-384 + AES-256-GCM (**253k SHA-384 ops/s, 8.6k Ed25519 ops/s, 6.6k ML-KEM-768 ops/s, 5.8k AES-GCM ops/s, 3.7k Cold-Root chain ops/s**), dual-cap quotas, bilingual screener, and all 8 scenarios. |
 | **Offline Web Studio & Workbench** | [`internal/web/`](internal/web/) | Interactive bilingual (ZH/EN) UI embedded via `//go:embed` (zero external CDNs): live 5-node HTTP P2P mesh, Cold-Root custody ceremony workbench (`0` hot nodes holding mnemonics), 8-scenario runner, and Crypto & Privacy Lab. |
 | **arXiv Preprint & Launch Kit** | [`paper/`](paper/), [`docs/site/`](docs/site/), [`launch/`](launch/) | Publication-grade LaTeX preprint (`atnp_paper.tex`), GitHub Pages protocol landing site, and multi-channel launch assets. |
 | **Conformance Suite** | `attn-trust conformance` & `verify_vectors.py` | Certify ANY third-party ATNP/0.1 implementation (Rust, Python, TypeScript, Go, C++) against golden vectors and live HTTP wire tests. |
@@ -52,25 +57,25 @@ Run `go run ./cmd/attn-trust demo --addr 127.0.0.1:8787` to launch the bilingual
 Requires **Go 1.27+** (and optional Python 3 for independent cross-language vector verification — zero external packages in either):
 
 ```bash
-# 1. Run ATNP/0.1 live-node + golden-vector conformance suite
+# 1. Verify Genesis RootProject #0 offline + run ATNP/0.1 conformance (Go + Python 3)
+go run ./cmd/attn-trust genesis-verify
 go run ./cmd/attn-trust conformance
-python3 protocol/conformance/verify_vectors.py
+python3 protocol/conformance/verify_vectors.py --require-vectors
 
-# 2. Launch the interactive Web Studio & Cold-Root Workbench (5-node HTTP P2P mesh)
+# 2. Live Python 3 <-> Go cross-language HTTP interop (in 2 terminals)
+python3 examples/python-node/atnp_node.py --port 19090
+go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090
+
+# 3. Launch the interactive Web Studio & Cold-Root Workbench (5-node HTTP P2P mesh + Genesis #0)
 go run ./cmd/attn-trust demo --addr 127.0.0.1:8787
 # Open http://127.0.0.1:8787 in your browser
 
-# 3. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 Scenarios)
+# 4. Run a standalone multi-process sovereign P2P node daemon or native MCP server
+go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data
+go run ./cmd/attn-trust mcp
+
+# 5. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Scenarios) & Go tests
 go run ./cmd/attn-trust verify
-
-# 4. Run all 8 Section 17 scenarios (add --json for machine-readable output)
-go run ./cmd/attn-trust scenarios
-go run ./cmd/attn-trust scenarios --json
-
-# 5. Certify ANY external ATNP/0.1 node URL (Rust / Python / TS / Go)
-go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000
-
-# 6. Run the full Go unit & integration test suite
 go test -v ./...
 ```
 

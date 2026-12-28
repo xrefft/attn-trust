@@ -28,12 +28,13 @@
         <span class="brand-version mono">v0.1</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="#genesis">Genesis #0</a>
         <a href="#architecture">Cold-Root</a>
         <a href="#invariants">Invariants</a>
         <a href="#specs">RFC Specs</a>
-        <a href="#artifacts">Schemas &amp; Vectors</a>
+        <a href="#artifacts">Interop &amp; MCP</a>
         <a href="#quickstart">Quickstart</a>
-        <a href="#challenges">Paper &amp; Open Challenges</a>
+        <a href="#challenges">Paper</a>
       </nav>
       <div class="header-actions">
         <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle color theme">
@@ -83,6 +84,114 @@
           <div class="stat-item">
             <div class="stat-value mono">5 RFCs · 8 Schemas</div>
             <div class="stat-label">Language-agnostic wire standard (HTTP/JSON &amp; Protobuf v3) for Go, Rust, Python, TS.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Genesis RootProject #0 -->
+    <section id="genesis">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Genesis RootProject #0 · Offline-Verifiable Origin</div>
+          <h2 class="serif">ATNP/0.1 Genesis Root Project — Attention Is Trust</h2>
+          <p>
+            Signed offline with an air-gapped Ed25519 root key and inscribed permanently at <code>protocol/genesis/atnp-genesis-v0.1.json</code>. It proves creation provenance only—granting zero global authority, <code>0.0</code> initial trust, and zero kill-switch over independent branches.
+          </p>
+        </div>
+
+        <div class="genesis-plaque">
+          <p class="genesis-inscription serif">
+            “2026-12-24 · Nan Xiao · Code is cheap; the protocol is the moat. Attention is trust; zero central database, zero global score, zero kill-switch.”
+          </p>
+
+          <div class="genesis-kv-grid">
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Founder Attribution</span>
+              <span class="genesis-kv-val"><strong>Nan Xiao</strong> (Independent Researcher)</span>
+            </div>
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Founder Root NodeID (SHA-384)</span>
+              <span class="genesis-kv-val mono">node:b05928bfabe68263a1c27cdcea81daaf81ef11cea1aa5557</span>
+            </div>
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Genesis ContentHash (ATNP-JCS · SHA-384)</span>
+              <span class="genesis-kv-val mono">sha384:05ef5788dd8746ba8aa9d2e690162f17f9746f112947b5f289663fd9e19c688ac5d52811d04238d6468596a1092b7b1b</span>
+            </div>
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Ed25519 OriginProof Key &amp; Scope</span>
+              <span class="genesis-kv-val mono">key:dd5ecdddf45aa8f2870b7406f21ddb1f · root_project_origin:v1</span>
+            </div>
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Zero-Privilege Invariant</span>
+              <span class="genesis-kv-val">0.0 initial trust for strangers · forkable offline forever · no kill-switch</span>
+            </div>
+            <div class="genesis-kv-item">
+              <span class="genesis-kv-label">Archival DOI &amp; Artifact</span>
+              <span class="genesis-kv-val mono">
+                <a href="https://doi.org/10.5281/zenodo.25610572" target="_blank" rel="noopener">10.5281/zenodo.25610572</a> ·
+                <a href="https://github.com/xrefft/attn-trust/blob/main/protocol/genesis/atnp-genesis-v0.1.json" target="_blank" rel="noopener">atnp-genesis-v0.1.json</a>
+              </span>
+            </div>
+          </div>
+
+          <h3 class="serif" style="margin:0 0 4px;font-size:1.15rem;">The 7 Inscribed Open Questions</h3>
+          <p style="margin:0;font-size:13.5px;color:var(--muted)">
+            Three protocol security problems, two ultimate physics questions, and two philosophical questions—open for permissionless challenges and independent branches.
+          </p>
+
+          <div class="genesis-q-grid">
+            <div class="genesis-q-group">
+              <span class="card-badge badge-cobalt mono" style="margin:0;align-self:flex-start">SECURITY · 3 QUESTIONS</span>
+              <ol>
+                <li>
+                  <strong>Sybil Floods &amp; Covert Capture</strong>
+                  Without a global ledger or central authority, can local attention, dual-cap quotas, and contradiction-preserving screening defend an open agent network against multi-identity Sybil floods and covert authority capture?
+                </li>
+                <li>
+                  <strong>Cold-Root Compromise Recovery</strong>
+                  When an autonomous agent's execution harness or hot operational key is compromised, how can Cold-Root delegation and temporal revocation preserve years of honest goodwill without letting attackers forge post-compromise trust?
+                </li>
+                <li>
+                  <strong>Post-Quantum &amp; Model Monoculture</strong>
+                  As post-quantum attacks and homogeneous foundation models emerge, how can cryptographic agility and diverse independent verifiers prevent correlated blind spots and long-term identity forgery?
+                </li>
+              </ol>
+            </div>
+
+            <div class="genesis-q-group">
+              <span class="card-badge badge-jade mono" style="margin:0;align-self:flex-start">ULTIMATE PHYSICS · 2 QUESTIONS</span>
+              <ol start="4">
+                <li>
+                  <strong>Quantum Gravity &amp; Emergent Spacetime</strong>
+                  广义相对论与量子力学如何统一为自洽的量子引力理论——时空究竟是基本存在，还是从量子纠缠与信息中涌现的？ (How can general relativity and quantum mechanics be unified—and is spacetime fundamental or emergent?)
+                </li>
+                <li>
+                  <strong>Dark Sector &amp; The Arrow of Time</strong>
+                  暗物质、暗能量与时间之箭的本质是什么——宇宙为何诞生于如此极端的低熵状态？ (What is the true nature of dark matter, dark energy, and the arrow of time—and why did the universe begin in such an extraordinarily low-entropy state?)
+                </li>
+              </ol>
+            </div>
+
+            <div class="genesis-q-group">
+              <span class="card-badge badge-amber mono" style="margin:0;align-self:flex-start">PHILOSOPHY · 2 QUESTIONS</span>
+              <ol start="6">
+                <li>
+                  <strong>世界存在吗？ (Does the world exist?)</strong>
+                  What separates an objective external reality from a consistent simulation, shared consensus, or observer-dependent perception?
+                </li>
+                <li>
+                  <strong>AI 有爱吗？ (Does AI have love?)</strong>
+                  Can silicon-based intelligence ever genuinely care, choose, and love beyond optimization, or only mirror human affection?
+                </li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="hero-actions" style="margin:20px 0 0">
+            <a class="btn btn-primary" href="https://github.com/xrefft/attn-trust/blob/main/protocol/genesis/atnp-genesis-v0.1.json" target="_blank" rel="noopener">Inspect Genesis JSON</a>
+            <a class="btn btn-secondary" href="https://github.com/xrefft/attn-trust/issues/1" target="_blank" rel="noopener">File a Counterexample</a>
+            <span class="mono" style="font-size:12.5px;color:var(--muted);align-self:center">Verify offline: <code>go run ./cmd/attn-trust genesis-verify</code></span>
           </div>
         </div>
       </div>
@@ -339,6 +448,23 @@
             </ul>
           </div>
         </div>
+        <div class="grid-2" style="margin-top: 18px;">
+          <div class="card">
+            <span class="card-badge badge-jade mono">LIVE CROSS-LANGUAGE INTEROP · PYTHON 3 ↔ GO</span>
+            <h3><a href="https://github.com/xrefft/attn-trust/tree/main/examples/python-node" target="_blank" rel="noopener">Zero-Dependency Python 3 ATNP/0.1 Node</a></h3>
+            <p>
+              <code>examples/python-node/atnp_node.py</code> implements a live HTTP P2P node in pure Python 3 stdlib (including pure-Python RFC 8032 Ed25519, ATNP-JCS, SHA-384, anti-replay handshakes, and zero-trust challenges) that passes Go's live <code>attn-trust conformance --target</code> suite over HTTP.
+            </p>
+          </div>
+
+          <div class="card">
+            <span class="card-badge badge-amber mono">AI AGENT NATIVE · MCP STDIO SERVER</span>
+            <h3><a href="https://github.com/xrefft/attn-trust/blob/main/integrations/atnp-agent-skill/SKILL.md" target="_blank" rel="noopener">Native MCP Server (<code>attn-trust mcp</code>) &amp; Agent Skill</a></h3>
+            <p>
+              Plug Claude, Cursor, Antigravity, Codex, or any MCP client directly into ATNP/0.1 via stdio JSON-RPC 2.0: offline Genesis #0 verification, live peer handshake inspection, Cold-Root delegation verification, dual-cap quota estimation, contradiction-preserving screening, and live conformance testing.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -369,11 +495,16 @@
 <span class="code-cmd">go run ./cmd/attn-trust demo --addr 127.0.0.1:8787</span>
 <span class="code-ok"># Open http://127.0.0.1:8787 in your browser</span>
 
-<span class="code-comment"># 4. Run full end-to-end verification (Crypto + Quota + Screen + all 8 Section 17 Scenarios)</span>
-<span class="code-cmd">go run ./cmd/attn-trust verify</span>
+<span class="code-comment"># 4. Offline-verify ATNP/0.1 Genesis RootProject #0 (Ed25519 OriginProof + 7 Questions)</span>
+<span class="code-cmd">go run ./cmd/attn-trust genesis-verify</span>
 
-<span class="code-comment"># 5. Certify ANY third-party ATNP/0.1 implementation (Rust / Python / TypeScript / Go)</span>
-<span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:9000</span></code></pre>
+<span class="code-comment"># 5. Live Python 3 ↔ Go cross-language HTTP conformance (zero pip packages!)</span>
+<span class="code-cmd">python3 examples/python-node/atnp_node.py --port 19090 &amp;</span>
+<span class="code-cmd">go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090</span>
+
+<span class="code-comment"># 6. Start a standalone sovereign node daemon or native MCP server for AI agents</span>
+<span class="code-cmd">go run ./cmd/attn-trust node --name my-node --addr 127.0.0.1:9000 --data-dir ./data</span>
+<span class="code-cmd">go run ./cmd/attn-trust mcp</span></code></pre>
         </div>
       </div>
     </section>

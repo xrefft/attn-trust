@@ -34,6 +34,9 @@ jobs:
       - name: ATNP/0.1 Live-Node Conformance Suite
         run: go run ./cmd/attn-trust conformance
 
+      - name: Verify Genesis RootProject #0 Offline
+        run: go run ./cmd/attn-trust genesis-verify
+
       - name: Verify Golden Test Vectors (Go)
         run: go run ./cmd/attn-trust vectors --verify-only
 
@@ -44,5 +47,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify ATNP/0.1 Schemas & Golden Vectors (Python 3 stdlib)
+      - name: Verify ATNP/0.1 Schemas, Golden Vectors & Genesis #0 (Python 3 stdlib)
         run: python3 protocol/conformance/verify_vectors.py --require-vectors
+
+  live-cross-language-interop:
+    name: Live Cross-Language Interop (Python 3 Node <-> Go Conformance)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run Go Conformance Suite Against Live Python 3 ATNP/0.1 Node
+        run: |
+          python3 examples/python-node/atnp_node.py --host 127.0.0.1 --port 19090 --name ci-py-node &
+          PY_PID=$!
+          trap 'kill $PY_PID 2>/dev/null || true; wait $PY_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19090/p2p/protocol >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:19090/p2p/protocol
+          echo ""
+          go run ./cmd/attn-trust conformance --target http://127.0.0.1:19090

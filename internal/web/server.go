@@ -157,6 +157,7 @@ type Server struct {
 	delegations     map[string]model.DelegationSession // delegationID -> public DelegationSession
 	delegationOrder []string
 	revocations     map[string]model.RevocationSession // delegationID -> public RevocationSession
+	genesis         *GenesisState
 	mux             *http.ServeMux
 	startedAt       time.Time
 }
@@ -800,6 +801,17 @@ func (s *Server) initPlayground() error {
 		demoRoot.Wipe()
 	}
 
+	// Load and cryptographically verify ATNP/0.1 Genesis RootProject #0, then
+	// pin it (plus its founder public identity) into atlas, nova, and meridian
+	// so users can inspect, fork branches from, or attach zero-trust challenges to it.
+	genesisState, _ := loadAndVerifyGenesis()
+	if genesisState != nil && genesisState.Verified {
+		for _, target := range []*node.Node{atlas, nova, meridian} {
+			_ = target.Store().SaveIdentity(genesisState.Artifact.FounderPublicIdentity)
+			_ = target.Store().SaveRootProject(genesisState.Artifact.RootProject)
+		}
+	}
+
 	s.mu.Lock()
 	oldMesh := s.mesh
 	s.mesh = m
@@ -811,6 +823,7 @@ func (s *Server) initPlayground() error {
 	s.delegations = delegations
 	s.delegationOrder = delegationOrder
 	s.revocations = revocations
+	s.genesis = genesisState
 	s.mu.Unlock()
 
 	if oldMesh != nil {
@@ -821,6 +834,7 @@ func (s *Server) initPlayground() error {
 
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/genesis", s.handleGenesis)
 	s.mux.HandleFunc("GET /api/scenarios", s.handleListScenarios)
 	s.mux.HandleFunc("POST /api/scenarios/run-all", s.handleRunAllScenarios)
 	s.mux.HandleFunc("POST /api/scenarios/{id}/run", s.handleRunScenario)
@@ -869,6 +883,75 @@ func (s *Server) registerRoutes() {
 }
 
 // --- API Handlers ---
+
+func (s *Server) handleGenesis(w http.ResponseWriter, _ *http.Request) {
+	s.mu.RLock()
+	gs := s.genesis
+	m := s.mesh
+	s.mu.RUnlock()
+
+	if gs == nil {
+		writeError(w, http.StatusNotFound, "genesis root project not loaded")
+		return
+	}
+
+	art := gs.Artifact
+	rp := art.RootProject
+
+	// Aggregate any live branches forked from atnp-genesis-v0.1 across all mesh nodes.
+	branchMap := make(map[string]model.ProjectBranch)
+	branchOrder := make([]string, 0)
+	for _, b := range rp.Branches {
+		branchMap[b.BranchID] = b
+		branchOrder = append(branchOrder, b.BranchID)
+	}
+	if m != nil {
+		for _, n := range m.Nodes() {
+			if liveRP, ok := n.Store().GetRootProject(rp.ProjectID); ok {
+				for _, b := range liveRP.Branches {
+					if _, exists := branchMap[b.BranchID]; !exists {
+						branchOrder = append(branchOrder, b.BranchID)
+					}
+					branchMap[b.BranchID] = b
+				}
+			}
+		}
+	}
+	branches := make([]model.ProjectBranch, 0, len(branchOrder))
+	for _, id := range branchOrder {
+		branches = append(branches, branchMap[id])
+	}
+
+	selfChallenges := rp.SelfChallenges
+	if selfChallenges == nil {
+		selfChallenges = make([]model.Challenge, 0)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                  true,
+		"verified":            gs.Verified,
+		"verify_status":       gs.VerifyStatus,
+		"verify_reason":       gs.VerifyReason,
+		"source":              gs.Source,
+		"protocol":            art.Protocol,
+		"genesis_id":          art.GenesisID,
+		"title":               rp.Title,
+		"vision":              rp.Vision,
+		"inscription":         art.Inscription,
+		"founder_attribution": art.FounderAttribution,
+		"founder_node_id":     rp.FounderNodeID,
+		"founder_key_id":      rp.OriginProof.KeyID,
+		"content_hash":        rp.OriginProof.ContentHash,
+		"signature":           rp.OriginProof.Signature,
+		"archival_doi":        art.ArchivalDOI,
+		"repository_url":      art.RepositoryURL,
+		"protocol_site_url":   art.ProtocolSiteURL,
+		"zero_privilege_note": art.ZeroPrivilegeNote,
+		"open_questions":      rp.OpenQuestions,
+		"self_challenges":     selfChallenges,
+		"branches":            branches,
+	})
+}
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	s.mu.RLock()

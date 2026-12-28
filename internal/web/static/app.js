@@ -83,6 +83,7 @@
     ceremonyMnemonicDraft: "",
     lastDelegateResult: null,
     lastRevokeResult: null,
+    genesis: null,
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -386,8 +387,17 @@
     if (state.view === "security") {
       await Promise.all([loadSecurityOverview(true), loadCustodyTree(true)]);
     }
+    await loadGenesis(true);
     renderActiveView();
     return true;
+  }
+
+  async function loadGenesis(skipRender = false) {
+    const { ok, data } = await api("/api/genesis");
+    if (ok && data) {
+      state.genesis = data;
+      if (!skipRender && state.view === "today") renderActiveView();
+    }
   }
 
   async function loadCustodyTree(skipRender = false) {
@@ -907,7 +917,7 @@
     state.lastRevokeResult = null;
     getActiveNode();
     renderChrome();
-    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true)]);
+    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true), loadGenesis(true)]);
     renderActiveView();
     toast(t("meshResetOk"), "ok");
   }
@@ -1011,7 +1021,7 @@
     getNodes, isOwnedNode, getActiveNode, nodeDisplayName, nodeColor, nodeNameByID,
     getNodeDrafts, getNodeGrants, getNodeTopics, getNodeTopicBudgets, getNodeDigest,
     getNodeClusters, getNodeEdges, getAllSessions, getAllChallenges, getAllRootProjects,
-    switchView, selectActiveNode, refreshMesh, loadSecurityOverview, loadCustodyTree,
+    switchView, selectActiveNode, refreshMesh, loadSecurityOverview, loadCustodyTree, loadGenesis,
     renderChrome, renderActiveView, renderSVGTrustGraph,
     openModal, closeModal, openSpawnNodeModal, openAddTopicModal, openRootOnceModal,
   };
@@ -1019,7 +1029,7 @@
   document.addEventListener("DOMContentLoaded", async () => {
     initChrome();
     await refreshMesh(true);
-    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true), loadHypotheses()]);
+    await Promise.all([loadSecurityOverview(true), loadCustodyTree(true), loadGenesis(true), loadHypotheses()]);
     renderChrome();
     renderActiveView();
   });

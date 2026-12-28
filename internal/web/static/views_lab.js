@@ -39,6 +39,9 @@
     const challenges = getAllChallenges();
 
     const auditTargets = [];
+    if (state.genesis && state.genesis.genesis_id) {
+      auditTargets.push({ id: state.genesis.genesis_id, label: `[Genesis #0] ${state.genesis.genesis_id}` });
+    }
     sessions.forEach((s) => {
       auditTargets.push({ id: s.session_id, label: `[Session] ${s.title}` });
       (s.claims || []).forEach((c) => {

@@ -1745,3 +1745,44 @@ html, body {
   border: 1px solid var(--hairline);
   font-size: 11.5px;
 }
+
+/* ---- Genesis RootProject #0 Showcase Card ---- */
+.genesis-card {
+  border-color: var(--jade-border);
+  border-left: 3px solid var(--amber);
+  margin-bottom: 16px;
+}
+
+.genesis-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-size: 11.5px;
+  margin-bottom: 10px;
+}
+
+.genesis-q-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .genesis-q-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.genesis-q-item {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  line-height: 1.45;
+}

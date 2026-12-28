@@ -16,7 +16,9 @@ import (
 
 	"github.com/xrefft/attn-trust/internal/conformance"
 	"github.com/xrefft/attn-trust/internal/crypto"
+	"github.com/xrefft/attn-trust/internal/mcp"
 	"github.com/xrefft/attn-trust/internal/model"
+	"github.com/xrefft/attn-trust/internal/node"
 	"github.com/xrefft/attn-trust/internal/quota"
 	"github.com/xrefft/attn-trust/internal/scenarios"
 	"github.com/xrefft/attn-trust/internal/screen"
@@ -38,6 +40,12 @@ func main() {
 	switch cmd {
 	case "demo":
 		err = runDemo(args)
+	case "node":
+		err = runNode(args)
+	case "genesis-verify":
+		err = runGenesisVerify(args)
+	case "mcp":
+		err = runMCP(args)
 	case "scenarios":
 		err = runScenarios(args)
 	case "verify":
@@ -72,6 +80,9 @@ Usage:
 
 Commands:
   demo [--addr 127.0.0.1:8787] [--data-dir ./data]  Launch the offline-capable Web Workbench & live P2P mesh
+  node --name <name> --addr 127.0.0.1:9000 [--data-dir ./data] [--peer http://...]  Run a standalone sovereign ATNP/0.1 HTTP P2P node daemon
+  genesis-verify [--file protocol/genesis/atnp-genesis-v0.1.json] [--json]  Offline-verify Genesis RootProject #0 and print its 7 inscribed questions
+  mcp                            Launch the stdio JSON-RPC 2.0 MCP server for AI agents (Claude, Cursor, Antigravity, Codex)
   scenarios [--id <id>] [--json] Run one or all 8 Section 17 scenarios on real HTTP P2P nodes
   verify                         Run end-to-end crypto + quota + screening + all-8-scenarios suite
   conformance [--target <url>] [--json]  Run ATNP/0.1 live-node conformance suite (self-test if --target omitted)
@@ -410,4 +421,151 @@ func runVectors(args []string) error {
 		}
 	}
 	return err
+}
+
+type peerListFlag []string
+
+func (p *peerListFlag) String() string {
+	return strings.Join(*p, ",")
+}
+
+func (p *peerListFlag) Set(val string) error {
+	for _, part := range strings.Split(val, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			*p = append(*p, part)
+		}
+	}
+	return nil
+}
+
+func runNode(args []string) error {
+	fs := flag.NewFlagSet("node", flag.ContinueOnError)
+	name := fs.String("name", "", "Human-readable node name / pseudonym (required)")
+	addr := fs.String("addr", "127.0.0.1:9000", "HTTP P2P listen address")
+	dataDir := fs.String("data-dir", "", "Optional directory for persistent append-only sovereign JSONL store (empty = in-memory)")
+	var peers peerListFlag
+	fs.Var(&peers, "peer", "Peer ATNP/0.1 base URL to connect & Ed25519-handshake on startup (repeatable or comma-separated)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*name) == "" {
+		return errors.New("node: --name is required (e.g. attn-trust node --name nova --addr 127.0.0.1:9000)")
+	}
+
+	n, err := node.NewNode(node.Config{
+		Name:       strings.TrimSpace(*name),
+		ListenAddr: strings.TrimSpace(*addr),
+		BaseDir:    strings.TrimSpace(*dataDir),
+	})
+	if err != nil {
+		return fmt.Errorf("init sovereign node: %w", err)
+	}
+	if err := n.Start(); err != nil {
+		return fmt.Errorf("start sovereign node: %w", err)
+	}
+
+	id := n.Identity()
+	fmt.Printf("=== ATNP/0.1 Sovereign P2P Node ===\n")
+	fmt.Printf("Name:       %s\n", n.Name())
+	fmt.Printf("NodeID:     %s\n", n.ID())
+	fmt.Printf("ActiveKey:  %s\n", id.ActiveKeyID)
+	fmt.Printf("Protocol:   %s\n", node.ProtocolVersion)
+	fmt.Printf("ListenAddr: %s\n", n.Addr())
+	if strings.TrimSpace(*dataDir) != "" {
+		fmt.Printf("DataDir:    %s (persistent append-only store)\n", strings.TrimSpace(*dataDir))
+	} else {
+		fmt.Printf("DataDir:    in-memory (ephemeral)\n")
+	}
+
+	for _, peerURL := range peers {
+		peerID, cerr := n.ConnectPeer(peerURL)
+		if cerr != nil {
+			fmt.Fprintf(os.Stderr, "[WARN] peer handshake failed for %s: %v\n", peerURL, cerr)
+			continue
+		}
+		fmt.Printf("[PEER] Verified Ed25519 handshake with %s (%s) at %s\n", peerID.Pseudonym, peerID.NodeID, peerURL)
+	}
+
+	fmt.Println("Endpoints:  /p2p/protocol, /p2p/identity, /p2p/handshake, /p2p/message, /p2p/challenge, /p2p/challenges, /p2p/pull, /p2p/snapshot")
+	fmt.Println("Press Ctrl+C to shut down cleanly.")
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+
+	fmt.Printf("\nShutting down sovereign node %s (%s)...\n", n.Name(), n.ID())
+	if err := n.Shutdown(); err != nil {
+		return fmt.Errorf("shutdown node: %w", err)
+	}
+	fmt.Println("Node stopped cleanly.")
+	return nil
+}
+
+func runGenesisVerify(args []string) error {
+	fs := flag.NewFlagSet("genesis-verify", flag.ContinueOnError)
+	file := fs.String("file", mcp.DefaultGenesisPath, "Path to ATNP/0.1 Genesis RootProject JSON file")
+	asJSON := fs.Bool("json", false, "Output verification result as JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	res, err := mcp.VerifyGenesisFile(*file)
+	if err != nil {
+		return err
+	}
+
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(res)
+	} else {
+		status := "PASS"
+		if !res.Valid {
+			status = "FAIL"
+		}
+		fmt.Printf("=== ATNP/0.1 Genesis RootProject #0 Offline Verification ===\n")
+		fmt.Printf("Status:              [%s]\n", status)
+		fmt.Printf("File:                %s\n", res.File)
+		fmt.Printf("Protocol:            %s (%s)\n", res.Protocol, res.GenesisID)
+		fmt.Printf("Founder:             %s\n", res.FounderAttribution)
+		fmt.Printf("Founder RootNodeID:  %s\n", res.FounderRootNodeID)
+		fmt.Printf("Founder KeyID:       %s\n", res.FounderKeyID)
+		fmt.Printf("ContentHash:         %s\n", res.ContentHash)
+		fmt.Printf("Ed25519 OriginProof: valid=%v (%s)\n", res.OriginProofValid, res.OriginProofStatus)
+		if res.ArchivalDOI != "" {
+			fmt.Printf("Archival DOI:        %s\n", res.ArchivalDOI)
+		}
+		if res.Inscription != "" {
+			fmt.Printf("Inscription:         %s\n", res.Inscription)
+		}
+		if res.NoGlobalAuthorityNotice != "" {
+			fmt.Printf("Authority Notice:    %s\n", res.NoGlobalAuthorityNotice)
+		}
+		fmt.Printf("\nInscribed Open Questions (%d):\n", res.OpenQuestionsCount)
+		for i, q := range res.OpenQuestions {
+			fmt.Printf("  %d. %s\n", i+1, q)
+		}
+		if res.Error != "" {
+			fmt.Printf("\nVerification Error:  %s\n", res.Error)
+		}
+	}
+
+	if !res.Valid {
+		return fmt.Errorf("genesis verification failed: %s", res.Error)
+	}
+	return nil
+}
+
+func runMCP(args []string) error {
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	srv := mcp.NewServer(os.Stdin, os.Stdout)
+	return srv.Serve(ctx)
 }
